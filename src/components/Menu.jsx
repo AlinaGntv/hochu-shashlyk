@@ -94,8 +94,8 @@ export default function Menu({ initialMenu } = {}) {
                   <h3>{item.name}</h3>
                   <p>{item.text}{item.ingredients && <span className="card__ingredients">Состав: {item.ingredients}</span>}</p>
                   <div className="card__foot">
-                    <span className={`card__price${item.price == null ? ' card__price--pending' : ''}`}>{item.price == null ? 'Цена уточняется' : `${item.price.toLocaleString('ru-RU')} ₽`}</span>
-                    <span className="card__weight">{item.weight}</span>
+                    <span className={`card__price${item.price == null ? ' card__price--pending' : ''}`}>{item.price == null ? 'Цена уточняется' : item.estimatedPrice != null ? `≈${Number(item.estimatedPrice).toLocaleString('ru-RU')} ₽/шт.` : `${item.price.toLocaleString('ru-RU')} ₽`}</span>
+                    <span className="card__weight">{item.estimatedPrice != null ? `${Number(item.price).toLocaleString('ru-RU')} ₽ / 100 г` : item.weight}</span>
                     {item.price == null ? <a className="card__add card__add--call" href={site.phoneHref} aria-label={`Уточнить цену: ${item.name}`}><Icon name="phone" size={17} /></a> : <button className="card__add" onClick={() => cart.addItem(item)} aria-label={`Добавить «${item.name}»`}><Icon name="plus" size={18} /></button>}
                   </div>
                 </div>

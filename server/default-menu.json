@@ -8,6 +8,7 @@
         "name": "Скумбрия",
         "weight": "100 г",
         "price": 170,
+        "estimatedPrice": 600,
         "text": "Сочная скумбрия с румяной корочкой и лёгким ароматом дымка.",
         "photo": "/images/menu/3990.webp",
         "photos": [
@@ -24,6 +25,7 @@
         "name": "Дорадо",
         "weight": "100 г",
         "price": 270,
+        "estimatedPrice": 950,
         "text": "Нежная дорадо, приготовленная на мангале до золотистой корочки.",
         "photo": "/images/menu/3966.webp",
         "photos": [
@@ -37,6 +39,7 @@
         "name": "Сибас",
         "weight": "100 г",
         "price": 270,
+        "estimatedPrice": 950,
         "text": "Мягкое мясо сибаса и деликатный аромат углей.",
         "photo": "/images/menu/3969.webp",
         "photos": [
@@ -52,6 +55,7 @@
         "name": "Сёмга",
         "weight": "100 г",
         "price": 450,
+        "estimatedPrice": 1350,
         "text": "Сочная сёмга с аппетитными следами гриля.",
         "photo": "/images/menu/3959.webp",
         "photos": [
@@ -67,6 +71,7 @@
         "name": "Форель",
         "weight": "100 г",
         "price": 260,
+        "estimatedPrice": 980,
         "text": "Форель, обжаренная на мангале до нежной золотистой корочки.",
         "photo": "/images/menu/3986.webp",
         "photos": [
@@ -86,6 +91,7 @@
         "name": "Картофель гриль",
         "weight": "200 г",
         "price": 200,
+        "estimatedPrice": null,
         "text": "Золотистые ломтики картофеля с ароматом мангала.",
         "photo": "/images/menu/4025.webp",
         "photos": [
@@ -101,6 +107,7 @@
         "name": "Овощи гриль",
         "weight": "200 г",
         "price": 280,
+        "estimatedPrice": null,
         "text": "Овощи, приготовленные на огне до мягкости и лёгкой румяности.",
         "photo": "/images/menu/4043.webp",
         "photos": [
@@ -115,6 +122,7 @@
         "name": "Шампиньоны гриль",
         "weight": "200 г",
         "price": 290,
+        "estimatedPrice": null,
         "text": "Шампиньоны с сочной мякотью и аппетитными следами гриля.",
         "photo": "/images/menu/4048.webp",
         "photos": [
@@ -130,6 +138,7 @@
         "name": "Овощи (баклажан, перец, помидор)",
         "weight": "—",
         "price": 450,
+        "estimatedPrice": null,
         "text": "Баклажан, перец и помидор, приготовленные на мангале — по одному овощу.",
         "photo": "/images/menu/4043.webp",
         "photos": [
@@ -144,6 +153,7 @@
         "name": "Сулугуни на углях",
         "weight": "250 г",
         "price": 350,
+        "estimatedPrice": null,
         "text": "Сулугуни с тёплой тягучей серединой и румяной корочкой.",
         "photo": "/images/menu/suluguni.webp",
         "photos": [
@@ -211,6 +221,7 @@
         "name": "Куриные крылья",
         "weight": "300 г",
         "price": 300,
+        "estimatedPrice": null,
         "text": "Сочные крылышки с румяной корочкой, приготовленные на мангале.",
         "photo": "/images/menu/4079.webp",
         "photos": [
@@ -226,6 +237,7 @@
         "name": "Куриная грудка",
         "weight": "300 г",
         "price": 420,
+        "estimatedPrice": null,
         "text": "Нежная куриная грудка с аппетитными следами гриля.",
         "photo": "/images/menu/4010.webp",
         "photos": [
@@ -242,6 +254,7 @@
         "name": "Куриное бедро",
         "weight": "100 г",
         "price": 120,
+        "estimatedPrice": null,
         "text": "Сочное куриное бедро с румяной корочкой с мангала.",
         "photo": "/images/menu/chicken-thigh.webp",
         "photos": [
@@ -253,6 +266,7 @@
         "name": "Индейка",
         "weight": "300 г",
         "price": 580,
+        "estimatedPrice": null,
         "text": "Нежное филе индейки, приготовленное на открытом огне.",
         "photo": "/images/menu/turkey.webp",
         "photos": [
@@ -264,6 +278,7 @@
         "name": "Телятина",
         "weight": "100 г",
         "price": 280,
+        "estimatedPrice": null,
         "text": "Мягкая телятина с лёгким ароматом углей.",
         "photo": "/images/menu/veal.webp",
         "photos": [
@@ -275,6 +290,7 @@
         "name": "Свиная шея",
         "weight": "300 г",
         "price": 480,
+        "estimatedPrice": null,
         "text": "Сочная свиная шея с насыщенным вкусом и румяной корочкой.",
         "photo": "/images/menu/4019.webp",
         "photos": [
@@ -289,6 +305,7 @@
         "name": "Свиные рёбра",
         "weight": "300 г",
         "price": 420,
+        "estimatedPrice": null,
         "text": "Мясистые свиные рёбра, поджаренные на мангале.",
         "photo": "/images/menu/pork-ribs.webp",
         "photos": [
@@ -300,6 +317,7 @@
         "name": "Свиная корейка",
         "weight": "100 г",
         "price": 140,
+        "estimatedPrice": null,
         "text": "Свиная корейка с сочной серединой и золотистыми полосками гриля.",
         "photo": "/images/menu/pork-loin.webp",
         "photos": [
@@ -311,6 +329,7 @@
         "name": "Баранья корейка",
         "weight": "300 г",
         "price": 900,
+        "estimatedPrice": null,
         "text": "Ароматная баранья корейка с румяной корочкой.",
         "photo": "/images/menu/4068.webp",
         "photos": [
@@ -325,6 +344,7 @@
         "name": "Баранья мякоть",
         "weight": "300 г",
         "price": 800,
+        "estimatedPrice": null,
         "text": "Нежные кусочки баранины, приготовленные на углях.",
         "photo": "/images/menu/lamb-pulp.webp",
         "photos": [
@@ -336,6 +356,7 @@
         "name": "Бараньи семечки",
         "weight": "300 г",
         "price": 720,
+        "estimatedPrice": null,
         "text": "Небольшие бараньи рёбрышки с ярким ароматом мангала.",
         "photo": "/images/menu/4012.webp",
         "photos": [
@@ -348,6 +369,7 @@
         "name": "Печень курдюк",
         "weight": "300 г",
         "price": 380,
+        "estimatedPrice": null,
         "text": "Печень с курдюком, приготовленная на мангале до румяной корочки.",
         "photo": "/images/menu/liver-fat-tail.webp",
         "photos": [
@@ -365,6 +387,7 @@
         "name": "Люля куриный",
         "weight": "250 г",
         "price": 300,
+        "estimatedPrice": null,
         "text": "Сочный куриный люля-кебаб с румяной корочкой с мангала.",
         "photo": "/images/menu/chicken-lula.webp",
         "photos": [
@@ -376,6 +399,7 @@
         "name": "Люля говяжий",
         "weight": "250 г",
         "price": 420,
+        "estimatedPrice": null,
         "text": "Говяжий люля-кебаб с насыщенным мясным вкусом и ароматом углей.",
         "photo": "/images/menu/3955.webp",
         "photos": [
@@ -389,6 +413,7 @@
         "name": "Люля бараний",
         "weight": "250 г",
         "price": 490,
+        "estimatedPrice": null,
         "text": "Бараний люля-кебаб, приготовленный на открытом огне.",
         "photo": "/images/menu/3955.webp",
         "photos": [
@@ -402,6 +427,7 @@
         "name": "Люля свиной",
         "weight": "250 г",
         "price": 400,
+        "estimatedPrice": null,
         "text": "Сочный свиной люля-кебаб с аппетитной корочкой.",
         "photo": "/images/menu/3955.webp",
         "photos": [
@@ -421,6 +447,7 @@
         "name": "Ассорти на 4–6 персон (M)",
         "weight": "3,5 кг",
         "price": 4390,
+        "estimatedPrice": null,
         "text": "Большой набор для компании. Мяса — 2,4 кг; вес указан в сыром виде.",
         "photo": "/images/menu/3940.webp",
         "photos": [
@@ -436,6 +463,7 @@
         "name": "Ассорти на 6–8 персон (L)",
         "weight": "4,7 кг",
         "price": 6780,
+        "estimatedPrice": null,
         "text": "Набор для дружеской компании. Мяса — 3,3 кг; вес указан в сыром виде.",
         "photo": "/images/menu/3940.webp",
         "photos": [
@@ -451,6 +479,7 @@
         "name": "Ассорти на 12–14 персон (XXL)",
         "weight": "9 кг",
         "price": 11150,
+        "estimatedPrice": null,
         "text": "Большое ассорти для застолья. Мяса — 7,2 кг; вес указан в сыром виде.",
         "photo": "/images/menu/3940.webp",
         "photos": [
@@ -466,6 +495,7 @@
         "name": "Ассорти из люля-кебабов",
         "weight": "3,3 кг",
         "price": 4050,
+        "estimatedPrice": null,
         "text": "Набор из люля-кебабов для компании. Мяса — 1,8 кг; вес указан в сыром виде.",
         "photo": "/images/menu/3936.webp",
         "photos": [
@@ -478,6 +508,7 @@
         "name": "Ассорти на 6–8 персон без свинины",
         "weight": "5,2 кг",
         "price": 6810,
+        "estimatedPrice": null,
         "text": "Ассорти без свинины для компании. Мяса — 3,9 кг; вес указан в сыром виде.",
         "photo": "/images/menu/3948.webp",
         "photos": [
@@ -498,6 +529,7 @@
         "name": "Белый чесночный",
         "weight": "",
         "price": 60,
+        "estimatedPrice": null,
         "text": "Нежный белый соус с выразительным чесночным вкусом.",
         "photo": "/images/menu/3939.webp",
         "photos": [
@@ -511,6 +543,7 @@
         "name": "Наршараб",
         "weight": "",
         "price": 60,
+        "estimatedPrice": null,
         "text": "Густой гранатовый соус с ярким кисло-сладким вкусом.",
         "photo": "/images/menu/3932.webp",
         "photos": [
@@ -524,6 +557,7 @@
         "name": "Шашлычный",
         "weight": "",
         "price": 60,
+        "estimatedPrice": null,
         "text": "Томатный соус с пряным вкусом — к мясу и овощам с мангала.",
         "photo": "/images/menu/3926.webp",
         "photos": [

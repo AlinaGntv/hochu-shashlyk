@@ -122,9 +122,11 @@ function maxOrderMessage(order) {
     `Адрес: ${clean(order.address)}`,
     '',
     'Состав:',
-    ...order.items.map((item) => `• ${clean(item.name)} × ${item.quantity} — ${item.lineTotal.toLocaleString('ru-RU')} ₽`),
+    ...order.items.map((item) => item.estimatedPrice != null
+      ? `• ${clean(item.name)} × ${item.quantity} — ≈${item.lineTotal.toLocaleString('ru-RU')} ₽ (${item.pricePer100g.toLocaleString('ru-RU')} ₽ / 100 г; точная сумма после взвешивания)`
+      : `• ${clean(item.name)} × ${item.quantity} — ${item.lineTotal.toLocaleString('ru-RU')} ₽`),
     '',
-    `Итого за блюда: ${Number(order.subtotal).toLocaleString('ru-RU')} ₽`,
+    `${order.hasEstimatedPrices ? 'Предварительная сумма за блюда' : 'Итого за блюда'}: ${order.hasEstimatedPrices ? '≈' : ''}${Number(order.subtotal).toLocaleString('ru-RU')} ₽`,
     'Оплата: наличными курьеру при получении',
     ...(order.note ? [`Комментарий: ${clean(order.note)}`] : []),
     '',
@@ -222,9 +224,9 @@ app.put('/api/admin/menu', requireAdmin, async (req, res, next) => {
     const groups = req.body
     if (!Array.isArray(groups) || groups.some((g) => !g.id || !g.title || !Array.isArray(g.items))) return res.status(400).json({ error: 'Проверьте категории меню.' })
     for (const group of groups) for (const item of group.items) {
-      if (!item.id || !item.name?.trim() || (item.price != null && item.price !== '' && (!Number.isFinite(Number(item.price)) || Number(item.price) < 0))) return res.status(400).json({ error: 'Проверьте название и цену блюда.' })
+      if (!item.id || !item.name?.trim() || (item.price != null && item.price !== '' && (!Number.isFinite(Number(item.price)) || Number(item.price) < 0)) || (item.estimatedPrice != null && item.estimatedPrice !== '' && (!Number.isFinite(Number(item.estimatedPrice)) || Number(item.estimatedPrice) < 0))) return res.status(400).json({ error: 'Проверьте название и цену блюда.' })
       item.name = item.name.trim(); item.text = String(item.text || '').trim(); item.ingredients = String(item.ingredients || '').trim()
-      item.price = item.price == null || item.price === '' ? null : Number(item.price); item.weight = String(item.weight || '').trim()
+      item.price = item.price == null || item.price === '' ? null : Number(item.price); item.estimatedPrice = item.estimatedPrice == null || item.estimatedPrice === '' ? null : Number(item.estimatedPrice); item.weight = String(item.weight || '').trim()
     }
     await writeJson(menuFile, groups)
     res.json({ ok: true })
@@ -279,14 +281,16 @@ app.post('/api/orders', async (req, res, next) => {
     }
     const items = [...quantities].map(([id, quantity]) => {
       const dish = catalog.get(id)
-      const price = Number(dish.price)
-      return { id, name: String(dish.name).slice(0, 120), quantity, unitPrice: price, weight: String(dish.weight || '').slice(0, 40), lineTotal: price * quantity }
+      const hasEstimatedPrice = dish.estimatedPrice != null && Number.isFinite(Number(dish.estimatedPrice))
+      const price = hasEstimatedPrice ? Number(dish.estimatedPrice) : Number(dish.price)
+      return { id, name: String(dish.name).slice(0, 120), quantity, unitPrice: price, estimatedPrice: hasEstimatedPrice ? price : null, pricePer100g: hasEstimatedPrice ? Number(dish.price) : null, weight: String(dish.weight || '').slice(0, 40), lineTotal: price * quantity }
     })
     if (items.some((item) => !Number.isFinite(item.unitPrice) || item.unitPrice < 0)) return res.status(503).json({ error: 'Не удалось проверить цены. Позвоните, пожалуйста, для заказа.' })
     const subtotal = items.reduce((total, item) => total + item.lineTotal, 0)
     const orderId = crypto.randomUUID()
     const createdAt = new Date().toISOString()
-    const order = { id: orderId, type: 'order', name, phone, address, note, items, dish: items.map((item) => `${item.name} × ${item.quantity}`).join(', '), subtotal, deliveryFee: null, total: subtotal, paymentMethod: 'cash_on_delivery', consentGiven: true, consentVersion: '2026-12-02-v5', consentAt: createdAt, status: 'request', createdAt }
+    const hasEstimatedPrices = items.some((item) => item.estimatedPrice != null)
+    const order = { id: orderId, type: 'order', name, phone, address, note, items, dish: items.map((item) => `${item.name} × ${item.quantity}`).join(', '), subtotal, subtotalIsEstimate: hasEstimatedPrices, hasEstimatedPrices, deliveryFee: null, total: subtotal, paymentMethod: 'cash_on_delivery', consentGiven: true, consentVersion: '2026-12-02-v5', consentAt: createdAt, status: 'request', createdAt }
     const operation = requestWrites.then(async () => {
       const requests = await readJson(requestsFile, [])
       requests.unshift(order)
@@ -300,7 +304,7 @@ app.post('/api/orders', async (req, res, next) => {
     notifyMakeAboutOrder(order).catch((error) => {
       console.error('Could not send new-order notification to Make:', error.message)
     })
-    res.status(201).json({ ok: true, orderId, total: subtotal })
+    res.status(201).json({ ok: true, orderId, total: subtotal, estimated: hasEstimatedPrices })
   } catch (e) { next(e) }
 })
 app.get('/api/admin/requests', requireAdmin, async (_req, res, next) => {

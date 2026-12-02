@@ -48,8 +48,8 @@ function ProductCard({ item, index, onOrder }) {
         </div>
         <div className="catalog-card__foot">
           <div>
-            <strong className={item.price == null ? 'catalog-card__price-pending' : ''}>{item.price == null ? 'Цена уточняется' : `${item.price.toLocaleString('ru-RU')} ₽`}</strong>
-            <span>{item.weight}</span>
+            <strong className={item.price == null ? 'catalog-card__price-pending' : ''}>{item.price == null ? 'Цена уточняется' : item.estimatedPrice != null ? `≈${Number(item.estimatedPrice).toLocaleString('ru-RU')} ₽/шт.` : `${item.price.toLocaleString('ru-RU')} ₽`}</strong>
+            <span>{item.estimatedPrice != null ? `${Number(item.price).toLocaleString('ru-RU')} ₽ / 100 г` : item.weight}</span>
           </div>
           {item.price == null ? <a className="catalog-card__order" href={site.phoneHref} aria-label={`Уточнить цену: ${item.name}`}>Уточнить цену <Icon name="phone" size={15} /></a> : <button className="catalog-card__order" type="button" onClick={() => onOrder(item)} aria-label={`Добавить в корзину: ${item.name}`}>
             В корзину <Icon name="plus" size={16} />
