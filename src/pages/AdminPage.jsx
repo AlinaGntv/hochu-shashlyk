@@ -122,32 +122,14 @@ function DeliverySettings() {
   function changeGeneral(key, value) {
     setSettings((current) => ({ ...current, general: { ...current.general, [key]: value === '' ? null : Number(value) } }))
   }
-  function changeZone(index, key, value) {
-    setSettings((current) => ({ ...current, zones: current.zones.map((zone, i) => i === index ? { ...zone, [key]: ['deliveryFee', 'freeDeliveryFrom', 'minimumOrder'].includes(key) ? value === '' ? null : Number(value) : value } : zone) }))
+  function changeBand(index, key, value) {
+    setSettings((current) => ({ ...current, distanceBands: current.distanceBands.map((band, i) => i === index ? { ...band, [key]: ['maxDistanceKm', 'deliveryFee', 'freeDeliveryFrom', 'minimumOrder'].includes(key) ? value === '' ? null : Number(value) : value } : band) }))
   }
-  async function importGeoJSON(file) {
-    if (!file) return
-    setMessage('Читаем GeoJSON…')
-    try {
-      if (file.size > 2 * 1024 * 1024) throw new Error('Файл должен быть меньше 2 МБ.')
-      const data = JSON.parse(await file.text())
-      if (data.type !== 'FeatureCollection' || !Array.isArray(data.features)) throw new Error('Нужен GeoJSON типа FeatureCollection.')
-      const zones = data.features.map((feature, index) => {
-        if (!feature.geometry || !['Polygon', 'MultiPolygon'].includes(feature.geometry.type)) throw new Error(`Объект №${index + 1} не является полигоном.`)
-        const properties = feature.properties || {}
-        return {
-          id: String(properties.id || feature.id || `zone-${crypto.randomUUID()}`),
-          name: String(properties.name || properties.title || `Зона ${index + 1}`),
-          geometry: feature.geometry,
-          deliveryFee: properties.deliveryFee == null ? null : Number(properties.deliveryFee),
-          freeDeliveryFrom: properties.freeDeliveryFrom == null ? null : Number(properties.freeDeliveryFrom),
-          minimumOrder: properties.minimumOrder == null ? null : Number(properties.minimumOrder),
-          fillColor: properties.fillColor || '#ff6a00', strokeColor: properties.strokeColor || '#ffa41c', fillOpacity: properties.fillOpacity ?? 0.22,
-        }
-      })
-      setSettings((current) => ({ ...current, zones }))
-      setMessage(`Загружено зон: ${zones.length}. Укажи тарифы и сохрани настройки.`)
-    } catch (error) { setMessage(error.message) }
+  function addBand() {
+    const bands = settings.distanceBands
+    const nextDistance = Math.min(500, (bands.at(-1)?.maxDistanceKm || 0) + 3)
+    if (bands.length >= 50 || (bands.length && nextDistance === bands.at(-1).maxDistanceKm)) return
+    setSettings({ ...settings, distanceBands: [...bands, { id: crypto.randomUUID(), maxDistanceKm: nextDistance, deliveryFee: null, freeDeliveryFrom: null, minimumOrder: null, fillColor: ['#ff6a00', '#ffa41c', '#f44336', '#d2a62c', '#ff884d'][bands.length % 5] }] })
   }
   async function save() {
     setBusy(true); setMessage('')
@@ -159,28 +141,28 @@ function DeliverySettings() {
   }
   if (!settings) return <section className="admin-panel">Загружаем настройки доставки…</section>
   return <section className="admin-panel">
-    <div className="admin-section-head"><div><span className="admin-kicker">Доставка</span><h2>Зоны и тарифы</h2></div></div>
-    <p className="admin-delivery-help">GeoJSON должен быть FeatureCollection с полигонами Polygon или MultiPolygon. Для каждой зоны задаются цена, порог бесплатной доставки и минимум заказа.</p>
-    <label className="admin-delivery-toggle"><input type="checkbox" checked={settings.zonesEnabled} onChange={(event) => setSettings({ ...settings, zonesEnabled: event.target.checked })} /><span><strong>Включить зоны доставки</strong><small>Если выключено, используется общий тариф ниже.</small></span></label>
+    <div className="admin-section-head"><div><span className="admin-kicker">Доставка</span><h2>Расстояние и тарифы</h2></div></div>
+    <p className="admin-delivery-help">Расстояние считается по прямой от кафе по адресу «ш. Энтузиастов, 36А, Балашиха». Для каждого предельного радиуса задаются цена, порог бесплатной доставки и минимум заказа.</p>
+    <label className="admin-delivery-toggle"><input type="checkbox" checked={settings.zonesEnabled} onChange={(event) => setSettings({ ...settings, zonesEnabled: event.target.checked })} /><span><strong>Включить тарифы по расстоянию</strong><small>Если выключено, используется общий тариф ниже.</small></span></label>
     <h3 className="admin-delivery-title">Общие настройки без зон</h3>
     <div className="admin-delivery-fields">
       <label>Цена доставки, ₽<input type="number" min="0" value={settings.general.deliveryFee ?? ''} onChange={(event) => changeGeneral('deliveryFee', event.target.value)} placeholder="Не настроено" /></label>
       <label>Бесплатно от, ₽<input type="number" min="0" value={settings.general.freeDeliveryFrom ?? ''} onChange={(event) => changeGeneral('freeDeliveryFrom', event.target.value)} placeholder="Не настроено" /></label>
       <label>Минимальная сумма, ₽<input type="number" min="0" value={settings.general.minimumOrder ?? ''} onChange={(event) => changeGeneral('minimumOrder', event.target.value)} placeholder="Не настроено" /></label>
     </div>
-    <label className="admin-geojson-upload">Загрузить GeoJSON<input type="file" accept=".json,.geojson,application/geo+json,application/json" onChange={(event) => importGeoJSON(event.target.files?.[0])} /></label>
-    {settings.zones.length > 0 && <div className="admin-delivery-zones">{settings.zones.map((zone, index) => <article className="admin-zone" key={zone.id}>
-      <div className="admin-zone__head"><strong>{zone.name}</strong><button className="admin-delete" type="button" aria-label={`Удалить ${zone.name}`} onClick={() => setSettings({ ...settings, zones: settings.zones.filter((_, i) => i !== index) })}>×</button></div>
-      <label>Название зоны<input value={zone.name} onChange={(event) => changeZone(index, 'name', event.target.value)} /></label>
+    <div className="admin-section-head"><h3 className="admin-delivery-title">Диапазоны расстояния</h3><button className="admin-button admin-button--bright" type="button" onClick={addBand}>＋ Добавить диапазон</button></div>
+    {settings.distanceBands.length > 0 && <div className="admin-delivery-zones">{settings.distanceBands.map((band, index) => <article className="admin-zone" key={band.id}>
+      <div className="admin-zone__head"><strong>{index === 0 ? 'От кафе' : `Свыше ${settings.distanceBands[index - 1].maxDistanceKm} км`} — до {band.maxDistanceKm} км</strong><button className="admin-delete" type="button" aria-label={`Удалить диапазон до ${band.maxDistanceKm} км`} onClick={() => setSettings({ ...settings, distanceBands: settings.distanceBands.filter((_, i) => i !== index) })}>×</button></div>
+      <label>Верхняя граница, км<input type="number" min={index ? settings.distanceBands[index - 1].maxDistanceKm + 0.1 : 0.1} max="500" step="0.1" value={band.maxDistanceKm} onChange={(event) => changeBand(index, 'maxDistanceKm', event.target.value)} /></label>
       <div className="admin-delivery-fields">
-        <label>Доставка, ₽<input type="number" min="0" value={zone.deliveryFee ?? ''} onChange={(event) => changeZone(index, 'deliveryFee', event.target.value)} placeholder="Обязательно" /></label>
-        <label>Бесплатно от, ₽<input type="number" min="0" value={zone.freeDeliveryFrom ?? ''} onChange={(event) => changeZone(index, 'freeDeliveryFrom', event.target.value)} placeholder="Не настроено" /></label>
-        <label>Минимальный заказ, ₽<input type="number" min="0" value={zone.minimumOrder ?? ''} onChange={(event) => changeZone(index, 'minimumOrder', event.target.value)} placeholder="Обязательно" /></label>
+        <label>Доставка, ₽<input type="number" min="0" value={band.deliveryFee ?? ''} onChange={(event) => changeBand(index, 'deliveryFee', event.target.value)} placeholder="Обязательно" /></label>
+        <label>Бесплатно от, ₽<input type="number" min="0" value={band.freeDeliveryFrom ?? ''} onChange={(event) => changeBand(index, 'freeDeliveryFrom', event.target.value)} placeholder="Не настроено" /></label>
+        <label>Минимальный заказ, ₽<input type="number" min="0" value={band.minimumOrder ?? ''} onChange={(event) => changeBand(index, 'minimumOrder', event.target.value)} placeholder="Обязательно" /></label>
       </div>
-      <div className="admin-zone__colors"><label>Заливка<input type="color" value={zone.fillColor} onChange={(event) => changeZone(index, 'fillColor', event.target.value)} /></label><label>Граница<input type="color" value={zone.strokeColor} onChange={(event) => changeZone(index, 'strokeColor', event.target.value)} /></label><label>Прозрачность<input type="range" min="0.05" max="0.7" step="0.05" value={zone.fillOpacity} onChange={(event) => changeZone(index, 'fillOpacity', Number(event.target.value))} /></label></div>
+      <label className="admin-zone__colors">Цвет на карте<input type="color" value={band.fillColor} onChange={(event) => changeBand(index, 'fillColor', event.target.value)} /></label>
     </article>)}</div>}
-    {!settings.zones.length && <p className="admin-footnote">Зоны ещё не загружены.</p>}
-    <div className="admin-save-row"><span>{message || 'Загрузи GeoJSON, заполни тарифы и сохрани.'}</span><button className="btn" onClick={save} disabled={busy}>{busy ? 'Сохраняем…' : 'Сохранить настройки доставки'}</button></div>
+    {!settings.distanceBands.length && <p className="admin-footnote">Диапазоны ещё не добавлены. Например, можно настроить тарифы до 3 км, до 6 км и до 10 км.</p>}
+    <div className="admin-save-row"><span>{message || 'Добавь диапазоны, заполни тарифы и сохрани.'}</span><button className="btn" onClick={save} disabled={busy}>{busy ? 'Сохраняем…' : 'Сохранить настройки доставки'}</button></div>
   </section>
 }
 

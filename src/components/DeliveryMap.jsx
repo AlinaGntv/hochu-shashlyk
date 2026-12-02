@@ -4,7 +4,7 @@ import 'leaflet/dist/leaflet.css'
 
 const fallbackCenter = [55.8095, 37.9581]
 
-export default function DeliveryMap({ zones = [], point = null }) {
+export default function DeliveryMap({ bands = [], originPoint = null, point = null }) {
   const element = useRef(null)
   const mapRef = useRef(null)
   const overlays = useRef(null)
@@ -21,18 +21,20 @@ export default function DeliveryMap({ zones = [], point = null }) {
     const map = mapRef.current
     if (!map) return
     overlays.current?.remove()
-    const features = zones.map((zone) => ({ type: 'Feature', properties: { name: zone.name, fillColor: zone.fillColor, strokeColor: zone.strokeColor, fillOpacity: zone.fillOpacity }, geometry: zone.geometry }))
-    const layer = L.geoJSON(features, {
-      style: (feature) => ({ color: feature.properties.strokeColor, fillColor: feature.properties.fillColor, fillOpacity: feature.properties.fillOpacity, weight: 2 }),
-      onEachFeature: (feature, shape) => shape.bindTooltip(feature.properties.name),
-    }).addTo(map)
+    const layer = L.featureGroup().addTo(map)
+    if (originPoint && Number.isFinite(originPoint[0]) && Number.isFinite(originPoint[1])) {
+      bands.slice().sort((a, b) => b.maxDistanceKm - a.maxDistanceKm).forEach((band) => {
+        L.circle([originPoint[1], originPoint[0]], { radius: band.maxDistanceKm * 1000, color: band.fillColor, fillColor: band.fillColor, fillOpacity: 0.12, weight: 2 }).bindTooltip(`До ${band.maxDistanceKm} км`).addTo(layer)
+      })
+      map.setView([originPoint[1], originPoint[0]], 10)
+    }
     if (point && Number.isFinite(point[0]) && Number.isFinite(point[1])) {
       L.circleMarker([point[1], point[0]], { radius: 8, color: '#fff', weight: 2, fillColor: '#ff6a00', fillOpacity: 1 }).addTo(layer)
       map.setView([point[1], point[0]], Math.max(map.getZoom(), 13))
-    } else if (layer.getBounds().isValid()) map.fitBounds(layer.getBounds(), { padding: [18, 18] })
+    } else if (originPoint && bands.length) map.fitBounds(layer.getBounds(), { padding: [18, 18] })
     overlays.current = layer
     window.setTimeout(() => map.invalidateSize(), 50)
-  }, [zones, point])
+  }, [bands, originPoint, point])
 
   return <div className="delivery-map" ref={element} aria-label="Карта зон доставки" />
 }

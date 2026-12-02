@@ -7,7 +7,7 @@ import express from 'express'
 import multer from 'multer'
 import sharp from 'sharp'
 import { MENU_REVISION } from './menu-version.js'
-import { defaultDeliverySettings, findDeliveryZone, normalizeDeliverySettings } from './delivery-logic.js'
+import { defaultDeliverySettings, distanceInKm, findDistanceBand, normalizeDeliverySettings } from './delivery-logic.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
@@ -17,6 +17,7 @@ const menuFile = path.join(dataDir, 'menu.json')
 const menuRevisionFile = path.join(dataDir, 'menu-revision.json')
 const deliveryFile = path.join(dataDir, 'delivery.json')
 const requestsFile = path.join(dataDir, 'requests.json')
+const storeAddress = 'ш. Энтузиастов, 36А, Балашиха'
 const defaultMenu = JSON.parse(readFileSync(path.join(here, 'default-menu.json'), 'utf8'))
 const menuRevision = MENU_REVISION
 let sessionKey = process.env.ADMIN_PASSWORD || ''
@@ -26,6 +27,7 @@ if (!sessionKey) {
 }
 const COOKIE = 'hs_admin'
 let requestWrites = Promise.resolve()
+let storePointPromise
 
 app.disable('x-powered-by')
 app.use(express.json({ limit: '3mb' }))
@@ -93,22 +95,36 @@ async function geocodeAddress(address) {
     return { address: addressText, point: [longitude, latitude] }
   }).filter((item) => item.address && item.point.every(Number.isFinite))
 }
+async function getStorePoint() {
+  if (!storePointPromise) {
+    storePointPromise = geocodeAddress(storeAddress).then((candidates) => {
+      const point = candidates[0]?.point
+      if (!point) throw Object.assign(new Error('Не удалось определить адрес кафе для расчёта расстояния.'), { status: 503 })
+      return point
+    }).catch((error) => { storePointPromise = null; throw error })
+  }
+  return storePointPromise
+}
 async function quoteDelivery(address, subtotal) {
   const settings = await getDeliverySettings()
-  let zone = null
   let point = null
+  let originPoint = null
+  let distanceKm = null
+  let band = null
   if (settings.zonesEnabled) {
     const candidates = await geocodeAddress(address)
     point = candidates[0]?.point || null
     if (!point) return { covered: false, point: null, message: 'Не удалось определить адрес. Выберите его из подсказок.' }
-    zone = findDeliveryZone(point, settings.zones)
-    if (!zone) return { covered: false, point, message: 'По этому адресу нет доставки. Можно оформить самовывоз.' }
+    originPoint = await getStorePoint()
+    distanceKm = distanceInKm(originPoint, point)
+    band = findDistanceBand(distanceKm, settings.distanceBands)
+    if (!band) return { covered: false, point, originPoint, distanceKm, message: 'По этому расстоянию доставки нет. Можно оформить самовывоз.' }
   }
-  const pricing = settings.zonesEnabled ? zone : settings.general
+  const pricing = settings.zonesEnabled ? band : settings.general
   if (pricing.deliveryFee == null || pricing.minimumOrder == null) throw Object.assign(new Error('Тариф доставки пока не настроен. Выберите самовывоз или позвоните нам.'), { status: 503 })
-  const freeDelivery = pricing.freeDeliveryFrom != null && subtotal >= pricing.freeDeliveryFrom
+  const freeDelivery = Number(pricing.deliveryFee) === 0 || (pricing.freeDeliveryFrom != null && subtotal >= pricing.freeDeliveryFrom)
   return {
-    covered: true, point, zone: zone ? { id: zone.id, name: zone.name } : null,
+    covered: true, point, originPoint, distanceKm: distanceKm == null ? null : Number(distanceKm.toFixed(1)), zone: band ? { id: band.id, name: `До ${band.maxDistanceKm} км` } : null,
     subtotal, minimumOrder: pricing.minimumOrder, deliveryFee: freeDelivery ? 0 : pricing.deliveryFee,
     regularDeliveryFee: pricing.deliveryFee, freeDeliveryFrom: pricing.freeDeliveryFrom,
     freeDelivery, canOrder: subtotal >= pricing.minimumOrder,
@@ -280,7 +296,14 @@ app.get('/api/menu', async (_req, res, next) => {
   catch (e) { next(e) }
 })
 app.get('/api/delivery/settings', async (_req, res, next) => {
-  try { res.json(await getDeliverySettings()) }
+  try {
+    const settings = await getDeliverySettings()
+    let originPoint = null
+    if (settings.zonesEnabled && settings.distanceBands.length) {
+      try { originPoint = await getStorePoint() } catch {}
+    }
+    res.json({ ...settings, originPoint })
+  }
   catch (e) { next(e) }
 })
 app.get('/api/address-suggest', async (req, res) => {

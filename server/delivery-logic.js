@@ -1,10 +1,11 @@
 export const defaultDeliverySettings = {
   zonesEnabled: false,
   general: { deliveryFee: null, freeDeliveryFrom: null, minimumOrder: null },
-  zones: [],
+  distanceBands: [],
 }
 
 const finiteMoney = (value) => value == null || value === '' ? null : Number(value)
+const validColor = (value, fallback) => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : fallback
 
 export function normalizeDeliverySettings(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Проверьте настройки доставки.')
@@ -14,8 +15,24 @@ export function normalizeDeliverySettings(input) {
     return amount
   }
   const general = input.general || {}
-  const zones = Array.isArray(input.zones) ? input.zones : []
-  if (zones.length > 200) throw new Error('В GeoJSON можно загрузить не более 200 зон.')
+  const distanceBands = Array.isArray(input.distanceBands) ? input.distanceBands : []
+  if (distanceBands.length > 50) throw new Error('Можно настроить не более 50 диапазонов расстояния.')
+  let previousDistance = 0
+  const normalizedBands = distanceBands.map((band, index) => {
+    const maxDistanceKm = Number(band?.maxDistanceKm)
+    if (!Number.isFinite(maxDistanceKm) || maxDistanceKm <= previousDistance || maxDistanceKm > 500) throw new Error(`Диапазон №${index + 1}: расстояние должно увеличиваться и быть не больше 500 км.`)
+    previousDistance = maxDistanceKm
+    const normalized = {
+      id: String(band.id || `distance-${index + 1}`).slice(0, 100),
+      maxDistanceKm,
+      deliveryFee: normalizeAmount(band.deliveryFee, `Цена доставки · диапазон ${index + 1}`),
+      freeDeliveryFrom: normalizeAmount(band.freeDeliveryFrom, `Порог бесплатной доставки · диапазон ${index + 1}`),
+      minimumOrder: normalizeAmount(band.minimumOrder, `Минимальная сумма · диапазон ${index + 1}`),
+      fillColor: validColor(band.fillColor, ['#ff6a00', '#ffa41c', '#f44336', '#d2a62c', '#ff884d'][index % 5]),
+    }
+    if (normalized.deliveryFee == null || normalized.minimumOrder == null) throw new Error(`Укажите цену доставки и минимальную сумму для диапазона до ${maxDistanceKm} км.`)
+    return normalized
+  })
   return {
     zonesEnabled: input.zonesEnabled === true,
     general: {
@@ -23,69 +40,21 @@ export function normalizeDeliverySettings(input) {
       freeDeliveryFrom: normalizeAmount(general.freeDeliveryFrom, 'Порог бесплатной доставки'),
       minimumOrder: normalizeAmount(general.minimumOrder, 'Минимальная сумма заказа'),
     },
-    zones: zones.map((zone, index) => {
-      const geometry = zone?.geometry
-      if (!zone?.id || !zone?.name?.trim() || !['Polygon', 'MultiPolygon'].includes(geometry?.type)) throw new Error(`Зона №${index + 1}: нужна зона с названием и полигоном GeoJSON.`)
-      validateGeometry(geometry)
-      const properties = {
-        id: String(zone.id).slice(0, 100),
-        name: String(zone.name).trim().slice(0, 120),
-        geometry,
-        deliveryFee: normalizeAmount(zone.deliveryFee, `Цена доставки · ${zone.name}`),
-        freeDeliveryFrom: normalizeAmount(zone.freeDeliveryFrom, `Порог бесплатной доставки · ${zone.name}`),
-        minimumOrder: normalizeAmount(zone.minimumOrder, `Минимальная сумма · ${zone.name}`),
-        fillColor: validColor(zone.fillColor, '#ff6a00'),
-        strokeColor: validColor(zone.strokeColor, '#ffa41c'),
-        fillOpacity: Number.isFinite(Number(zone.fillOpacity)) ? Math.min(0.7, Math.max(0.05, Number(zone.fillOpacity))) : 0.22,
-      }
-      if (properties.deliveryFee == null || properties.minimumOrder == null) throw new Error(`Укажите цену доставки и минимальную сумму для зоны «${properties.name}».`)
-      return properties
-    }),
+    distanceBands: normalizedBands,
   }
 }
 
-function validColor(value, fallback) {
-  return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : fallback
+export function distanceInKm(from, to) {
+  const radians = (degrees) => degrees * Math.PI / 180
+  const [longitude1, latitude1] = from
+  const [longitude2, latitude2] = to
+  const deltaLatitude = radians(latitude2 - latitude1)
+  const deltaLongitude = radians(longitude2 - longitude1)
+  const a = Math.sin(deltaLatitude / 2) ** 2
+    + Math.cos(radians(latitude1)) * Math.cos(radians(latitude2)) * Math.sin(deltaLongitude / 2) ** 2
+  return 6371.0088 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
-function validateGeometry(geometry) {
-  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
-  if (!Array.isArray(polygons) || !polygons.length) throw new Error('В GeoJSON найдена пустая геометрия.')
-  let count = 0
-  for (const polygon of polygons) {
-    if (!Array.isArray(polygon) || !polygon.length) throw new Error('Проверьте кольца полигона в GeoJSON.')
-    for (const ring of polygon) {
-      if (!Array.isArray(ring) || ring.length < 4) throw new Error('У каждого кольца полигона должно быть не менее четырёх координат.')
-      for (const point of ring) {
-        count += 1
-        if (count > 50000 || !Array.isArray(point) || point.length < 2 || !Number.isFinite(point[0]) || !Number.isFinite(point[1]) || Math.abs(point[0]) > 180 || Math.abs(point[1]) > 90) throw new Error('Некорректные координаты в GeoJSON.')
-      }
-    }
-  }
-}
-
-function pointOnSegment(point, start, end) {
-  const cross = (point[1] - start[1]) * (end[0] - start[0]) - (point[0] - start[0]) * (end[1] - start[1])
-  if (Math.abs(cross) > 1e-10) return false
-  return point[0] >= Math.min(start[0], end[0]) - 1e-10 && point[0] <= Math.max(start[0], end[0]) + 1e-10
-    && point[1] >= Math.min(start[1], end[1]) - 1e-10 && point[1] <= Math.max(start[1], end[1]) + 1e-10
-}
-
-function pointInRing(point, ring) {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[j]; const b = ring[i]
-    if (pointOnSegment(point, a, b)) return true
-    if ((a[1] > point[1]) !== (b[1] > point[1]) && point[0] < ((b[0] - a[0]) * (point[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside
-  }
-  return inside
-}
-
-export function pointInGeometry(point, geometry) {
-  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
-  return polygons.some((rings) => pointInRing(point, rings[0]) && !rings.slice(1).some((hole) => pointInRing(point, hole)))
-}
-
-export function findDeliveryZone(point, zones) {
-  return zones.find((zone) => pointInGeometry(point, zone.geometry)) || null
+export function findDistanceBand(distanceKm, bands) {
+  return bands.find((band) => distanceKm <= band.maxDistanceKm) || null
 }
