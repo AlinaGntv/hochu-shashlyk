@@ -448,6 +448,17 @@ app.patch('/api/admin/requests/:id', requireAdmin, async (req, res, next) => {
     res.json(row)
   } catch (e) { next(e) }
 })
+app.delete('/api/admin/requests/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const requests = await readJson(requestsFile, [])
+    const index = requests.findIndex((item) => item.id === req.params.id)
+    if (index < 0) return res.status(404).json({ error: 'Заказ не найден.' })
+    if (requests[index].type !== 'order') return res.status(400).json({ error: 'Удалять можно только заказы.' })
+    requests.splice(index, 1)
+    await writeJson(requestsFile, requests)
+    res.json({ ok: true })
+  } catch (e) { next(e) }
+})
 
 app.use((error, _req, res, _next) => {
   console.error(error)

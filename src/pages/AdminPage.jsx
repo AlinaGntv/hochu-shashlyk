@@ -98,19 +98,38 @@ function RequestStats({ requests, setRequests }) {
   useEffect(() => { setPage((current) => Math.min(current, Math.max(1, totalPages))) }, [totalPages])
   const stats = useMemo(() => {
     const month = new Date(); const monthRows = requests.filter((r) => { const d = new Date(r.createdAt); return d.getMonth() === month.getMonth() && d.getFullYear() === month.getFullYear() })
-    return { total: monthRows.length, orders: monthRows.filter((r) => r.status === 'order' || r.status === 'done').length, new: requests.filter((r) => r.status === 'request').length }
+    const confirmedOrders = monthRows.filter((r) => r.type === 'order' && (r.status === 'order' || r.status === 'done'))
+    return {
+      total: monthRows.length,
+      orders: confirmedOrders.length,
+      new: requests.filter((r) => r.status === 'request').length,
+      revenue: confirmedOrders.reduce((sum, row) => sum + Number(row.total ?? row.subtotal ?? 0), 0),
+      revenueEstimated: confirmedOrders.some((row) => row.hasEstimatedPrices),
+    }
   }, [requests])
   async function setStatus(row, status) {
     try { const updated = await api(`/api/admin/requests/${row.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) }); setRequests((old) => old.map((r) => r.id === row.id ? updated : r)) }
     catch (e) { window.alert(e.message) }
   }
+  async function deleteOrder(row) {
+    if (!window.confirm(`Удалить заказ ${row.name ? `от ${row.name}` : ''}? Это действие нельзя отменить.`)) return
+    try {
+      await api(`/api/admin/requests/${row.id}`, { method: 'DELETE' })
+      setRequests((old) => old.filter((request) => request.id !== row.id))
+    } catch (e) { window.alert(e.message) }
+  }
   return <section className="admin-panel">
     <div className="admin-section-head"><div><span className="admin-kicker">Заказы и обращения</span><h2>Заказы и заявки</h2></div><span className="admin-period">За текущий месяц</span></div>
-    <div className="admin-stats"><article><span>Всего заказов и заявок</span><strong>{stats.total}</strong></article><article><span>Подтверждено заказов</span><strong>{stats.orders}</strong></article><article><span>Ожидают ответа</span><strong>{stats.new}</strong></article></div>
-    <div className="admin-request-list">{requests.length ? visibleRequests.map((row) => <article className="admin-request" key={row.id}><div><strong>{row.type === 'order' ? `Заказ · ${row.name}` : row.name}</strong><a href={`tel:${row.phone.replace(/[^+\d]/g, '')}`}>{row.phone}</a><span>{row.dish || 'Без выбранного блюда'}{row.address ? ` · ${row.fulfillment === 'pickup' ? 'Самовывоз' : 'Адрес'}: ${row.address}` : ''}{row.deliveryZone?.name ? ` · Зона: ${row.deliveryZone.name}` : ''}{row.note ? ` · ${row.note}` : ''}{row.subtotal != null ? ` · ${row.subtotalIsEstimate ? '≈' : ''}${Number(row.subtotal).toLocaleString('ru-RU')} ₽ за блюда${row.subtotalIsEstimate ? ' (предварительно, точный вес подтвердим)' : ''}` : ''}{row.type === 'order' && row.fulfillment !== 'pickup' ? ` · Доставка: ${row.freeDelivery ? 'бесплатно' : `${Number(row.deliveryFee).toLocaleString('ru-RU')} ₽`} · Итого: ${row.subtotalIsEstimate ? '≈' : ''}${Number(row.total).toLocaleString('ru-RU')} ₽` : ''}{row.type === 'order' ? ' · Оплата наличными при получении' : ''}</span></div><time>{new Date(row.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</time><select aria-label="Статус заказа или заявки" value={row.status} onChange={(e) => setStatus(row, e.target.value)}>{Object.entries(statusNames).map(([key, title]) => <option value={key} key={key}>{title}</option>)}</select></article>) : <p className="admin-empty">Заказов и заявок пока нет. Новые обращения с сайта появятся здесь.</p>}</div>
+    <div className="admin-stats"><article><span>Заказов и заявок за месяц</span><strong>{stats.total}</strong></article><article><span>Подтверждено заказов</span><strong>{stats.orders}</strong></article><article><span>Ожидают ответа</span><strong>{stats.new}</strong></article><article><span>Выручка подтверждённых заказов</span><strong>{stats.revenueEstimated ? '≈' : ''}{Number(stats.revenue).toLocaleString('ru-RU')} ₽</strong></article></div>
+    <div className="admin-request-list">{requests.length ? visibleRequests.map((row) => <article className="admin-request" key={row.id}>
+      <div><strong>{row.type === 'order' ? `Заказ · ${row.name}` : row.name}</strong><a href={`tel:${row.phone.replace(/[^+\d]/g, '')}`}>{row.phone}</a><span>{row.dish || 'Без выбранного блюда'}{row.address ? ` · ${row.fulfillment === 'pickup' ? 'Самовывоз' : 'Адрес'}: ${row.address}` : ''}{row.deliveryZone?.name ? ` · Зона: ${row.deliveryZone.name}` : ''}{row.note ? ` · ${row.note}` : ''}{row.subtotal != null ? ` · ${row.subtotalIsEstimate ? '≈' : ''}${Number(row.subtotal).toLocaleString('ru-RU')} ₽ за блюда${row.subtotalIsEstimate ? ' (предварительно, точный вес подтвердим)' : ''}` : ''}{row.type === 'order' && row.fulfillment !== 'pickup' ? ` · Доставка: ${row.freeDelivery ? 'бесплатно' : `${Number(row.deliveryFee).toLocaleString('ru-RU')} ₽`} · Итого: ${row.subtotalIsEstimate ? '≈' : ''}${Number(row.total).toLocaleString('ru-RU')} ₽` : ''}{row.type === 'order' ? ' · Оплата наличными при получении' : ''}</span></div>
+      <time>{new Date(row.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</time>
+      <select aria-label="Статус заказа или заявки" value={row.status} onChange={(e) => setStatus(row, e.target.value)}>{Object.entries(statusNames).map(([key, title]) => <option value={key} key={key}>{title}</option>)}</select>
+      {row.type === 'order' && <button className="admin-request-delete" type="button" onClick={() => deleteOrder(row)} aria-label={`Удалить заказ ${row.name}`}>Удалить</button>}
+    </article>) : <p className="admin-empty">Заказов и заявок пока нет. Новые обращения с сайта появятся здесь.</p>}</div>
     {requests.length > 0 && <div className="admin-list-meta">Показано {pageStart + 1}–{Math.min(pageStart + REQUESTS_PER_PAGE, requests.length)} из {requests.length} заявок</div>}
     <Pagination page={page} totalPages={totalPages} onChange={setPage} label="Страницы заявок" />
-    <p className="admin-footnote">Здесь отображаются заказы с сайта и заявки на обратный звонок. Для доставки цена и зона рассчитываются по адресу, самовывоз не включает стоимость доставки.</p>
+    <p className="admin-footnote">Выручка учитывает подтверждённые и завершённые заказы текущего месяца, включая доставку. Если стоимость блюда ориентировочная, сумма отмечена знаком ≈.</p>
   </section>
 }
 
