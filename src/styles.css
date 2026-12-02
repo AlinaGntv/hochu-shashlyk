@@ -267,29 +267,45 @@ button {
 @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
 
 @media (max-width: 640px) {
-  .admin-page { padding: 20px 12px 40px; }
+  .admin-page { width: 100%; padding: 18px 10px 36px; overflow-x: clip; }
   .admin-container { gap: 15px; }
-  .admin-top h1 { font-size: 27px; }
-  .admin-dish { grid-template-columns: 76px minmax(0,1fr) 30px; gap: 10px; padding: 10px; }
-  .admin-photo, .admin-photo img { min-height: 76px; }
-  .admin-inline-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .admin-inline-fields label:last-child { grid-column: 1 / -1; }
-  .admin-section-head { align-items: flex-start; }
-  .admin-section-head h2 { font-size: 20px; }
-  .admin-button { min-height: 38px; padding-inline: 12px; font-size: 12px; }
+  .admin-container, .admin-dishes, .admin-request-list { min-width: 0; max-width: 100%; }
+  .admin-top { align-items: flex-start; }
+  .admin-top h1 { max-width: 100%; font-size: clamp(23px, 7vw, 29px); overflow-wrap: anywhere; }
+  .admin-top > div, .admin-section-head > div { min-width: 0; }
+  .admin-panel { min-width: 0; padding: 16px 13px; border-radius: 17px; }
+  .admin-dish { min-width: 0; grid-template-columns: 68px minmax(0,1fr) 30px; gap: 9px; padding: 9px; }
+  .admin-photo { width: 68px; height: 68px; min-height: 0; align-self: start; aspect-ratio: 1; }
+  .admin-photo img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+  .admin-dish__fields, .admin-dish label, .admin-dish input, .admin-dish select { min-width: 0; }
+  .admin-dish input, .admin-dish select { padding-inline: 9px; font-size: 13px; }
+  .admin-inline-fields { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .admin-inline-fields label:last-child { grid-column: auto; }
+  .admin-section-head { align-items: flex-start; gap: 10px; }
+  .admin-section-head h2 { font-size: 19px; }
+  .admin-section-head > .admin-button { flex: 0 0 auto; }
+  .admin-button { min-height: 38px; max-width: 100%; padding-inline: 11px; font-size: 12px; white-space: normal; }
+  .admin-nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; padding: 6px; }
+  .admin-nav a { min-width: 0; padding: 9px 7px; text-align: center; font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; }
+  .admin-tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; padding: 15px 0 12px; }
+  .admin-tabs button { min-width: 0; padding: 9px 8px; font-size: 12px; line-height: 1.25; white-space: normal; }
   .admin-save-row { align-items: stretch; flex-direction: column; }
   .admin-save-row .btn { justify-content: center; }
   .admin-stats { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; }
   .admin-stats article { gap: 7px; padding: 12px 10px; }
   .admin-stats span { font-size: 11px; }
   .admin-stats strong { font-size: 22px; }
-  .admin-request { grid-template-columns: minmax(0,1fr) auto; gap: 9px; }
+  .admin-request { min-width: 0; grid-template-columns: minmax(0,1fr) auto; gap: 9px; }
+  .admin-request > div { min-width: 0; }
   .admin-request time { grid-column: 1; grid-row: 2; }
-  .admin-request select { grid-column: 2; grid-row: 1 / span 2; width: 120px; }
+  .admin-request select { grid-column: 2; grid-row: 1 / span 2; width: 112px; max-width: 100%; }
   .admin-request-delete { grid-column: 2; grid-row: 3; justify-self: end; }
   .admin-period { font-size: 11px; }
   .admin-delivery-fields { grid-template-columns: 1fr; }
   .admin-zone__colors { flex-wrap: wrap; }
+  .admin-save-row .btn { width: 100%; min-height: 44px; }
+  .admin-login { padding: 14px; }
+  .admin-login__card { width: 100%; padding: 20px 16px; }
 }
 
 .sticker {
