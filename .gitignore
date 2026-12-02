@@ -7,3 +7,4 @@ server/uploads/
 server/.admin-password
 server/.max-notifications.json
 server/.make-notifications.json
+server/.yandex-geocoder-key

@@ -7,6 +7,7 @@ import express from 'express'
 import multer from 'multer'
 import sharp from 'sharp'
 import { MENU_REVISION } from './menu-version.js'
+import { defaultDeliverySettings, findDeliveryZone, normalizeDeliverySettings } from './delivery-logic.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
@@ -14,6 +15,7 @@ const dataDir = process.env.DATA_DIR || path.join(here, 'data')
 const uploadsDir = process.env.UPLOADS_DIR || path.join(here, 'uploads')
 const menuFile = path.join(dataDir, 'menu.json')
 const menuRevisionFile = path.join(dataDir, 'menu-revision.json')
+const deliveryFile = path.join(dataDir, 'delivery.json')
 const requestsFile = path.join(dataDir, 'requests.json')
 const defaultMenu = JSON.parse(readFileSync(path.join(here, 'default-menu.json'), 'utf8'))
 const menuRevision = MENU_REVISION
@@ -26,7 +28,7 @@ const COOKIE = 'hs_admin'
 let requestWrites = Promise.resolve()
 
 app.disable('x-powered-by')
-app.use(express.json({ limit: '100kb' }))
+app.use(express.json({ limit: '3mb' }))
 app.use('/uploads', express.static(uploadsDir, { maxAge: '30d', immutable: true }))
 
 async function readJson(file, fallback) {
@@ -38,6 +40,77 @@ async function writeJson(file, value) {
   const temp = `${file}.${process.pid}.tmp`
   await fs.writeFile(temp, JSON.stringify(value, null, 2))
   await fs.rename(temp, file)
+}
+async function getDeliverySettings() {
+  return normalizeDeliverySettings(await readJson(deliveryFile, defaultDeliverySettings))
+}
+function buildOrderItems(requestItems, catalog) {
+  if (!Array.isArray(requestItems) || requestItems.length < 1 || requestItems.length > 50) throw Object.assign(new Error('Корзина пуста или содержит слишком много позиций.'), { status: 400 })
+  const quantities = new Map()
+  for (const line of requestItems) {
+    const id = String(line?.id || '')
+    const quantity = Number(line?.quantity)
+    if (!catalog.has(id) || !Number.isInteger(quantity) || quantity < 1 || quantity > 50) throw Object.assign(new Error('Некоторые блюда уже изменились. Обновите меню и проверьте корзину.'), { status: 400 })
+    quantities.set(id, (quantities.get(id) || 0) + quantity)
+    if (quantities.get(id) > 50) throw Object.assign(new Error('Количество одного блюда не может превышать 50.'), { status: 400 })
+  }
+  const items = [...quantities].map(([id, quantity]) => {
+    const dish = catalog.get(id)
+    const hasEstimatedPrice = dish.estimatedPrice != null && Number.isFinite(Number(dish.estimatedPrice))
+    const price = hasEstimatedPrice ? Number(dish.estimatedPrice) : Number(dish.price)
+    return { id, name: String(dish.name).slice(0, 120), quantity, unitPrice: price, estimatedPrice: hasEstimatedPrice ? price : null, pricePer100g: hasEstimatedPrice ? Number(dish.price) : null, weight: String(dish.weight || '').slice(0, 40), lineTotal: price * quantity }
+  })
+  if (items.some((item) => !Number.isFinite(item.unitPrice) || item.unitPrice < 0)) throw Object.assign(new Error('Не удалось проверить цены. Позвоните, пожалуйста, для заказа.'), { status: 503 })
+  return items
+}
+function orderCatalog(groups) {
+  return new Map(groups.flatMap((group) => (group.items || []).map((item) => [String(item.id || item.name.trim().toLocaleLowerCase('ru-RU').replace(/[^a-zа-я0-9]+/gi, '-')), item])))
+}
+async function geocodeAddress(address) {
+  let apiKey = (process.env.YANDEX_GEOCODER_API_KEY || '').trim()
+  if (!apiKey) {
+    try { apiKey = (await fs.readFile(path.join(here, '.yandex-geocoder-key'), 'utf8')).trim() }
+    catch (error) { if (error.code !== 'ENOENT') throw error }
+  }
+  if (!apiKey) throw Object.assign(new Error('Геокодер не настроен. Выберите самовывоз или позвоните нам.'), { status: 503 })
+  const url = new URL('https://geocode-maps.yandex.ru/v1/')
+  url.searchParams.set('apikey', apiKey)
+  url.searchParams.set('geocode', address)
+  url.searchParams.set('lang', 'ru_RU')
+  url.searchParams.set('format', 'json')
+  url.searchParams.set('results', '5')
+  const response = await fetch(url, { signal: AbortSignal.timeout(8000) })
+  if (!response.ok) throw Object.assign(new Error('Сервис подсказок адреса временно недоступен.'), { status: 502 })
+  const result = await response.json()
+  const features = result?.response?.GeoObjectCollection?.featureMember || []
+  return features.map(({ GeoObject }) => {
+    const [longitude, latitude] = String(GeoObject?.Point?.pos || '').split(/\s+/).map(Number)
+    const meta = GeoObject?.metaDataProperty?.GeocoderMetaData
+    const addressText = meta?.Address?.formatted || meta?.text || ''
+    return { address: addressText, point: [longitude, latitude] }
+  }).filter((item) => item.address && item.point.every(Number.isFinite))
+}
+async function quoteDelivery(address, subtotal) {
+  const settings = await getDeliverySettings()
+  let zone = null
+  let point = null
+  if (settings.zonesEnabled) {
+    const candidates = await geocodeAddress(address)
+    point = candidates[0]?.point || null
+    if (!point) return { covered: false, point: null, message: 'Не удалось определить адрес. Выберите его из подсказок.' }
+    zone = findDeliveryZone(point, settings.zones)
+    if (!zone) return { covered: false, point, message: 'По этому адресу нет доставки. Можно оформить самовывоз.' }
+  }
+  const pricing = settings.zonesEnabled ? zone : settings.general
+  if (pricing.deliveryFee == null || pricing.minimumOrder == null) throw Object.assign(new Error('Тариф доставки пока не настроен. Выберите самовывоз или позвоните нам.'), { status: 503 })
+  const freeDelivery = pricing.freeDeliveryFrom != null && subtotal >= pricing.freeDeliveryFrom
+  return {
+    covered: true, point, zone: zone ? { id: zone.id, name: zone.name } : null,
+    subtotal, minimumOrder: pricing.minimumOrder, deliveryFee: freeDelivery ? 0 : pricing.deliveryFee,
+    regularDeliveryFee: pricing.deliveryFee, freeDeliveryFrom: pricing.freeDeliveryFrom,
+    freeDelivery, canOrder: subtotal >= pricing.minimumOrder,
+    message: subtotal < pricing.minimumOrder ? `Минимальная сумма заказа для этой зоны — ${pricing.minimumOrder.toLocaleString('ru-RU')} ₽.` : '',
+  }
 }
 let menuInitialization
 async function ensureCurrentMenu() {
@@ -119,6 +192,7 @@ function maxOrderMessage(order) {
     `Время: ${orderedAt} (МСК)`,
     `Имя: ${clean(order.name)}`,
     `Телефон: ${clean(order.phone)}`,
+    `Получение: ${order.fulfillment === 'pickup' ? 'самовывоз' : 'доставка'}`,
     `Адрес: ${clean(order.address)}`,
     '',
     'Состав:',
@@ -127,6 +201,7 @@ function maxOrderMessage(order) {
       : `• ${clean(item.name)} × ${item.quantity} — ${item.lineTotal.toLocaleString('ru-RU')} ₽`),
     '',
     `${order.hasEstimatedPrices ? 'Предварительная сумма за блюда' : 'Итого за блюда'}: ${order.hasEstimatedPrices ? '≈' : ''}${Number(order.subtotal).toLocaleString('ru-RU')} ₽`,
+    ...(order.fulfillment === 'delivery' ? [`Зона доставки: ${order.deliveryZone?.name || 'общий тариф'}`, `Доставка: ${order.freeDelivery ? 'бесплатно' : `${Number(order.deliveryFee).toLocaleString('ru-RU')} ₽`}`, `Итого с доставкой: ${order.hasEstimatedPrices ? '≈' : ''}${Number(order.total).toLocaleString('ru-RU')} ₽`] : []),
     'Оплата: наличными курьеру при получении',
     ...(order.note ? [`Комментарий: ${clean(order.note)}`] : []),
     '',
@@ -201,6 +276,28 @@ app.get('/api/menu', async (_req, res, next) => {
   try { await ensureCurrentMenu(); res.json(await readJson(menuFile, defaultMenu)) }
   catch (e) { next(e) }
 })
+app.get('/api/delivery/settings', async (_req, res, next) => {
+  try { res.json(await getDeliverySettings()) }
+  catch (e) { next(e) }
+})
+app.get('/api/address-suggest', async (req, res) => {
+  try {
+    const query = String(req.query.q || '').trim().slice(0, 180)
+    if (query.length < 4) return res.json({ suggestions: [] })
+    res.setHeader('Cache-Control', 'private, max-age=30')
+    res.json({ suggestions: await geocodeAddress(query) })
+  } catch (error) { res.status(error.status || 502).json({ error: error.message || 'Не удалось найти адрес.' }) }
+})
+app.post('/api/delivery/quote', async (req, res) => {
+  try {
+    await ensureCurrentMenu()
+    const address = String(req.body?.address || '').trim().slice(0, 250)
+    if (address.length < 5) return res.status(400).json({ error: 'Введите адрес доставки.' })
+    const items = buildOrderItems(req.body?.items, orderCatalog(await readJson(menuFile, defaultMenu)))
+    const subtotal = items.reduce((total, item) => total + item.lineTotal, 0)
+    res.json({ ...await quoteDelivery(address, subtotal), estimated: items.some((item) => item.estimatedPrice != null) })
+  } catch (error) { res.status(error.status || 400).json({ error: error.message || 'Не удалось рассчитать доставку.' }) }
+})
 app.post('/api/admin/login', (req, res) => {
   if (!sessionKey) return res.status(503).json({ error: 'Администратор ещё не настроен на сервере.' })
   const pass = typeof req.body?.password === 'string' ? req.body.password : ''
@@ -217,6 +314,17 @@ app.get('/api/admin/session', requireAdmin, (_req, res) => res.json({ ok: true }
 app.get('/api/admin/menu', requireAdmin, async (_req, res, next) => {
   try { await ensureCurrentMenu(); res.json(await readJson(menuFile, null)) }
   catch (e) { next(e) }
+})
+app.get('/api/admin/delivery', requireAdmin, async (_req, res, next) => {
+  try { res.json(await getDeliverySettings()) }
+  catch (e) { next(e) }
+})
+app.put('/api/admin/delivery', requireAdmin, async (req, res) => {
+  try {
+    const settings = normalizeDeliverySettings(req.body)
+    await writeJson(deliveryFile, settings)
+    res.json(settings)
+  } catch (error) { res.status(400).json({ error: error.message || 'Проверьте настройки доставки.' }) }
 })
 app.put('/api/admin/menu', requireAdmin, async (req, res, next) => {
   try {
@@ -263,34 +371,26 @@ app.post('/api/orders', async (req, res, next) => {
     if (req.body?.consent !== true) return res.status(400).json({ error: 'Для оформления заказа необходимо дать согласие на обработку персональных данных.' })
     const name = String(req.body?.name || '').trim().slice(0, 80)
     const phone = String(req.body?.phone || '').trim().slice(0, 40)
-    const address = String(req.body?.address || '').trim().slice(0, 250)
+    const fulfillment = req.body?.fulfillment === 'pickup' ? 'pickup' : 'delivery'
+    const enteredAddress = String(req.body?.address || '').trim().slice(0, 250)
+    const address = fulfillment === 'pickup' ? 'Самовывоз · ш. Энтузиастов, 36А, Балашиха' : enteredAddress
     const note = String(req.body?.note || '').trim().slice(0, 500)
-    if (name.length < 2 || phone.replace(/\D/g, '').length < 10 || address.length < 5) return res.status(400).json({ error: 'Проверьте имя, телефон и адрес доставки.' })
-    if (!Array.isArray(req.body?.items) || req.body.items.length < 1 || req.body.items.length > 50) return res.status(400).json({ error: 'Корзина пуста или содержит слишком много позиций.' })
+    if (name.length < 2 || phone.replace(/\D/g, '').length < 10 || (fulfillment === 'delivery' && address.length < 5)) return res.status(400).json({ error: 'Проверьте имя, телефон и адрес доставки.' })
 
     const groups = await readJson(menuFile, defaultMenu)
-    const catalog = new Map()
-    for (const group of groups) for (const item of group.items || []) catalog.set(String(item.id || item.name.trim().toLocaleLowerCase('ru-RU').replace(/[^a-zа-я0-9]+/gi, '-')), item)
-    const quantities = new Map()
-    for (const line of req.body.items) {
-      const id = String(line?.id || '')
-      const quantity = Number(line?.quantity)
-      if (!catalog.has(id) || !Number.isInteger(quantity) || quantity < 1 || quantity > 50) return res.status(400).json({ error: 'Некоторые блюда уже изменились. Обновите меню и проверьте корзину.' })
-      quantities.set(id, (quantities.get(id) || 0) + quantity)
-      if (quantities.get(id) > 50) return res.status(400).json({ error: 'Количество одного блюда не может превышать 50.' })
-    }
-    const items = [...quantities].map(([id, quantity]) => {
-      const dish = catalog.get(id)
-      const hasEstimatedPrice = dish.estimatedPrice != null && Number.isFinite(Number(dish.estimatedPrice))
-      const price = hasEstimatedPrice ? Number(dish.estimatedPrice) : Number(dish.price)
-      return { id, name: String(dish.name).slice(0, 120), quantity, unitPrice: price, estimatedPrice: hasEstimatedPrice ? price : null, pricePer100g: hasEstimatedPrice ? Number(dish.price) : null, weight: String(dish.weight || '').slice(0, 40), lineTotal: price * quantity }
-    })
-    if (items.some((item) => !Number.isFinite(item.unitPrice) || item.unitPrice < 0)) return res.status(503).json({ error: 'Не удалось проверить цены. Позвоните, пожалуйста, для заказа.' })
+    const items = buildOrderItems(req.body?.items, orderCatalog(groups))
     const subtotal = items.reduce((total, item) => total + item.lineTotal, 0)
+    let delivery = { deliveryFee: 0, total: subtotal, freeDelivery: true, deliveryZone: null }
+    if (fulfillment === 'delivery') {
+      const quote = await quoteDelivery(address, subtotal)
+      if (!quote.covered) return res.status(400).json({ error: quote.message || 'По этому адресу нет доставки. Можно оформить самовывоз.' })
+      if (!quote.canOrder) return res.status(400).json({ error: quote.message })
+      delivery = { deliveryFee: quote.deliveryFee, total: subtotal + quote.deliveryFee, freeDelivery: quote.freeDelivery, deliveryZone: quote.zone }
+    }
     const orderId = crypto.randomUUID()
     const createdAt = new Date().toISOString()
     const hasEstimatedPrices = items.some((item) => item.estimatedPrice != null)
-    const order = { id: orderId, type: 'order', name, phone, address, note, items, dish: items.map((item) => `${item.name} × ${item.quantity}`).join(', '), subtotal, subtotalIsEstimate: hasEstimatedPrices, hasEstimatedPrices, deliveryFee: null, total: subtotal, paymentMethod: 'cash_on_delivery', consentGiven: true, consentVersion: '2026-12-02-v5', consentAt: createdAt, status: 'request', createdAt }
+    const order = { id: orderId, type: 'order', name, phone, address, fulfillment, note, items, dish: items.map((item) => `${item.name} × ${item.quantity}`).join(', '), subtotal, subtotalIsEstimate: hasEstimatedPrices, hasEstimatedPrices, ...delivery, paymentMethod: 'cash_on_delivery', consentGiven: true, consentVersion: '2026-12-02-v5', consentAt: createdAt, status: 'request', createdAt }
     const operation = requestWrites.then(async () => {
       const requests = await readJson(requestsFile, [])
       requests.unshift(order)
@@ -304,7 +404,7 @@ app.post('/api/orders', async (req, res, next) => {
     notifyMakeAboutOrder(order).catch((error) => {
       console.error('Could not send new-order notification to Make:', error.message)
     })
-    res.status(201).json({ ok: true, orderId, total: subtotal, estimated: hasEstimatedPrices })
+    res.status(201).json({ ok: true, orderId, total: order.total, deliveryFee: order.deliveryFee, estimated: hasEstimatedPrices })
   } catch (e) { next(e) }
 })
 app.get('/api/admin/requests', requireAdmin, async (_req, res, next) => {
@@ -325,8 +425,8 @@ app.patch('/api/admin/requests/:id', requireAdmin, async (req, res, next) => {
 
 app.use((error, _req, res, _next) => {
   console.error(error)
-  const status = error instanceof multer.MulterError ? 400 : 500
-  res.status(status).json({ error: status === 400 ? error.message : 'Не удалось выполнить запрос. Попробуйте ещё раз.' })
+  const status = error instanceof multer.MulterError ? 400 : Number.isInteger(error.status) ? error.status : 500
+  res.status(status).json({ error: status < 500 ? error.message : 'Не удалось выполнить запрос. Попробуйте ещё раз.' })
 })
 
 if (process.env.PORT) app.listen(Number(process.env.PORT))

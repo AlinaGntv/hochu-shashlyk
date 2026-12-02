@@ -213,6 +213,24 @@ button {
 .admin-login__card p { color: var(--muted); }
 .admin-login__card .btn { justify-content: center; border: 0; font: 700 15px var(--body); }
 .admin-error { color: #ff8e87; font-size: 13px; }
+.admin-delivery-help { margin: 12px 0 18px; color: var(--muted); font-size: 13px; }
+.admin-delivery-toggle { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.025); cursor: pointer; }
+.admin-delivery-toggle input { width: 18px; height: 18px; accent-color: var(--orange); }
+.admin-delivery-toggle span { display: grid; gap: 2px; }
+.admin-delivery-toggle small { color: var(--muted); }
+.admin-delivery-title { margin: 22px 0 10px; font-size: 16px; }
+.admin-delivery-fields { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.admin-delivery-fields label, .admin-zone label { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
+.admin-delivery-fields input, .admin-zone input:not([type="color"]):not([type="range"]) { width: 100%; min-height: 40px; padding: 9px 11px; color: var(--text); background: #0e0d0c; border: 1px solid var(--line); border-radius: 9px; font: 14px var(--body); }
+.admin-geojson-upload { display: inline-flex; align-items: center; min-height: 40px; margin: 18px 0; padding: 0 14px; border: 1px solid rgba(255,164,28,.35); border-radius: 10px; color: var(--amber); cursor: pointer; }
+.admin-geojson-upload input { width: min(260px, 55vw); margin-left: 12px; color: var(--muted); font: 12px var(--body); }
+.admin-delivery-zones { display: grid; gap: 12px; }
+.admin-zone { display: grid; gap: 12px; padding: 15px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.025); }
+.admin-zone__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.admin-zone__colors { display: flex; align-items: end; gap: 18px; }
+.admin-zone__colors label { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
+.admin-zone__colors input[type="color"] { width: 48px; height: 36px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: #0e0d0c; }
+.admin-zone__colors input[type="range"] { width: 120px; accent-color: var(--orange); }
 
 /* ---------- Форма заказа ---------- */
 .request-overlay { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; overflow-y: auto; padding: 20px; background: rgba(0,0,0,.76); backdrop-filter: blur(7px); animation: fade-in .18s ease both; }
@@ -225,6 +243,22 @@ button {
 .request-dialog .btn { justify-content: center; border: 0; font: 700 14px var(--body); }
 .request-dialog .btn:disabled { opacity: .65; }
 .request-status { color: #ffd89b; font-size: 13px; }
+.cart-fulfillment { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cart-fulfillment button { min-height: 42px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); background: #0e0d0c; font-weight: 650; }
+.cart-fulfillment button.is-active { border-color: var(--amber); color: #17100a; background: var(--amber); }
+.delivery-address-field { position: relative; display: grid; gap: 9px; }
+.delivery-suggestions { position: absolute; z-index: 20; top: 70px; right: 0; left: 0; max-height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; background: #1a1714; box-shadow: 0 14px 40px rgba(0,0,0,.5); }
+.delivery-suggestions button { width: 100%; padding: 11px 13px; color: var(--text); text-align: left; font-size: 13px; }
+.delivery-suggestions li + li { border-top: 1px solid var(--line); }
+.delivery-suggestions button:hover { background: rgba(255,164,28,.1); }
+.delivery-status { color: var(--muted); font-size: 12px; }
+.delivery-status--error { color: #ff938a; }
+.delivery-map { height: 260px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #171411; z-index: 0; }
+.delivery-quote { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid rgba(255,164,28,.22); border-radius: 12px; background: rgba(255,164,28,.06); font-size: 13px; }
+.delivery-quote small { color: var(--muted); }
+.cart-pickup-note { padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; background: #0e0d0c; font-size: 13px; }
+.cart-final-total { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; font-size: 14px; }
+.cart-final-total strong { color: var(--amber); font-size: 18px; }
 @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
 
 @media (max-width: 640px) {
@@ -248,6 +282,8 @@ button {
   .admin-request time { grid-column: 1; grid-row: 2; }
   .admin-request select { grid-column: 2; grid-row: 1 / span 2; width: 120px; }
   .admin-period { font-size: 11px; }
+  .admin-delivery-fields { grid-template-columns: 1fr; }
+  .admin-zone__colors { flex-wrap: wrap; }
 }
 
 .sticker {
