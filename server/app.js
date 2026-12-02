@@ -109,6 +109,61 @@ function requireAdmin(req, res, next) {
   if (!authorized(req)) return res.status(401).json({ error: 'Нужно войти в админ-панель.' })
   next()
 }
+function maxOrderMessage(order) {
+  const clean = (value) => String(value || '').replace(/\s+/g, ' ').trim()
+  const orderedAt = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short',
+  }).format(new Date(order.createdAt))
+  const lines = [
+    `🛎 Новый заказ №${order.id.slice(0, 8)}`,
+    `Время: ${orderedAt} (МСК)`,
+    `Имя: ${clean(order.name)}`,
+    `Телефон: ${clean(order.phone)}`,
+    `Адрес: ${clean(order.address)}`,
+    '',
+    'Состав:',
+    ...order.items.map((item) => `• ${clean(item.name)} × ${item.quantity} — ${item.lineTotal.toLocaleString('ru-RU')} ₽`),
+    '',
+    `Итого за блюда: ${Number(order.subtotal).toLocaleString('ru-RU')} ₽`,
+    'Оплата: картой через терминал курьера',
+    ...(order.note ? [`Комментарий: ${clean(order.note)}`] : []),
+    '',
+    'Заказ ожидает подтверждения.',
+  ]
+  const text = lines.join('\n')
+  return text.length <= 3900 ? text : `${text.slice(0, 3890)}…\n(Состав заказа сокращён)`
+}
+async function notifyMaxAboutOrder(order) {
+  let config = {}
+  try { config = JSON.parse(await fs.readFile(path.join(here, '.max-notifications.json'), 'utf8')) }
+  catch (error) { if (error.code !== 'ENOENT') throw new Error('Invalid server/.max-notifications.json configuration.') }
+  const accessToken = (process.env.MAX_BOT_TOKEN || config.botToken || '').trim()
+  const userId = (process.env.MAX_USER_ID || config.userId || '').trim()
+  if (!accessToken || !userId) return
+  if (!/^\d+$/.test(userId)) {
+    console.error('MAX order notification skipped: MAX_USER_ID must contain a numeric user ID.')
+    return
+  }
+
+  const url = new URL('https://platform-api2.max.ru/messages')
+  url.searchParams.set('user_id', userId)
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 8000)
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: accessToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: maxOrderMessage(order) }),
+      signal: controller.signal,
+    })
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 500)
+      throw new Error(`MAX API returned ${response.status}${detail ? `: ${detail}` : ''}`)
+    }
+  } finally {
+    clearTimeout(timeout)
+  }
+}
 const imageUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024 }, fileFilter: (_req, file, done) => {
   if (/^image\/(jpeg|png|webp|avif)$/.test(file.mimetype)) done(null, true)
   else done(new Error('Можно загрузить изображение JPG, PNG, WebP или AVIF.'))
@@ -166,7 +221,7 @@ app.post('/api/requests', async (req, res, next) => {
     if (name.length < 2 || phone.replace(/\D/g, '').length < 10) return res.status(400).json({ error: 'Проверьте имя и номер телефона.' })
     const operation = requestWrites.then(async () => {
       const requests = await readJson(requestsFile, [])
-      requests.unshift({ id: crypto.randomUUID(), name, phone, dish: String(req.body?.dish || '').trim().slice(0, 120), note: String(req.body?.note || '').trim().slice(0, 500), consentGiven: true, consentVersion: '2026-11-25-v3', consentAt: new Date().toISOString(), status: 'request', createdAt: new Date().toISOString() })
+      requests.unshift({ id: crypto.randomUUID(), name, phone, dish: String(req.body?.dish || '').trim().slice(0, 120), note: String(req.body?.note || '').trim().slice(0, 500), consentGiven: true, consentVersion: '2026-12-02-v4', consentAt: new Date().toISOString(), status: 'request', createdAt: new Date().toISOString() })
       await writeJson(requestsFile, requests.slice(0, 2000))
     })
     requestWrites = operation.catch(() => {})
@@ -205,7 +260,7 @@ app.post('/api/orders', async (req, res, next) => {
     const subtotal = items.reduce((total, item) => total + item.lineTotal, 0)
     const orderId = crypto.randomUUID()
     const createdAt = new Date().toISOString()
-    const order = { id: orderId, type: 'order', name, phone, address, note, items, dish: items.map((item) => `${item.name} × ${item.quantity}`).join(', '), subtotal, deliveryFee: null, total: subtotal, paymentMethod: 'courier_terminal', consentGiven: true, consentVersion: '2026-11-25-v3', consentAt: createdAt, status: 'request', createdAt }
+    const order = { id: orderId, type: 'order', name, phone, address, note, items, dish: items.map((item) => `${item.name} × ${item.quantity}`).join(', '), subtotal, deliveryFee: null, total: subtotal, paymentMethod: 'courier_terminal', consentGiven: true, consentVersion: '2026-12-02-v4', consentAt: createdAt, status: 'request', createdAt }
     const operation = requestWrites.then(async () => {
       const requests = await readJson(requestsFile, [])
       requests.unshift(order)
@@ -213,6 +268,9 @@ app.post('/api/orders', async (req, res, next) => {
     })
     requestWrites = operation.catch(() => {})
     await operation
+    notifyMaxAboutOrder(order).catch((error) => {
+      console.error('Could not send new-order notification to MAX:', error.message)
+    })
     res.status(201).json({ ok: true, orderId, total: subtotal })
   } catch (e) { next(e) }
 })

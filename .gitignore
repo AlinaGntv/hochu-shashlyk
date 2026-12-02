@@ -5,3 +5,4 @@ dist
 server/data/
 server/uploads/
 server/.admin-password
+server/.max-notifications.json
