@@ -125,7 +125,7 @@ function maxOrderMessage(order) {
     ...order.items.map((item) => `• ${clean(item.name)} × ${item.quantity} — ${item.lineTotal.toLocaleString('ru-RU')} ₽`),
     '',
     `Итого за блюда: ${Number(order.subtotal).toLocaleString('ru-RU')} ₽`,
-    'Оплата: картой через терминал курьера',
+    'Оплата: наличными курьеру при получении',
     ...(order.note ? [`Комментарий: ${clean(order.note)}`] : []),
     '',
     'Заказ ожидает подтверждения.',
@@ -286,7 +286,7 @@ app.post('/api/orders', async (req, res, next) => {
     const subtotal = items.reduce((total, item) => total + item.lineTotal, 0)
     const orderId = crypto.randomUUID()
     const createdAt = new Date().toISOString()
-    const order = { id: orderId, type: 'order', name, phone, address, note, items, dish: items.map((item) => `${item.name} × ${item.quantity}`).join(', '), subtotal, deliveryFee: null, total: subtotal, paymentMethod: 'courier_terminal', consentGiven: true, consentVersion: '2026-12-02-v5', consentAt: createdAt, status: 'request', createdAt }
+    const order = { id: orderId, type: 'order', name, phone, address, note, items, dish: items.map((item) => `${item.name} × ${item.quantity}`).join(', '), subtotal, deliveryFee: null, total: subtotal, paymentMethod: 'cash_on_delivery', consentGiven: true, consentVersion: '2026-12-02-v5', consentAt: createdAt, status: 'request', createdAt }
     const operation = requestWrites.then(async () => {
       const requests = await readJson(requestsFile, [])
       requests.unshift(order)
