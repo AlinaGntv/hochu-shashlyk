@@ -28,6 +28,7 @@ if (!sessionKey) {
 const COOKIE = 'hs_admin'
 let requestWrites = Promise.resolve()
 let storePointPromise
+const ORDER_EDIT_WINDOW_MS = 10 * 60 * 1000
 
 app.disable('x-powered-by')
 app.use(express.json({ limit: '3mb' }))
@@ -201,13 +202,13 @@ function requireAdmin(req, res, next) {
   if (!authorized(req)) return res.status(401).json({ error: 'Нужно войти в админ-панель.' })
   next()
 }
-function maxOrderMessage(order) {
+function maxOrderMessage(order, event = 'new_order') {
   const clean = (value) => String(value || '').replace(/\s+/g, ' ').trim()
   const orderedAt = new Intl.DateTimeFormat('ru-RU', {
     timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short',
   }).format(new Date(order.createdAt))
   const lines = [
-    `🛎 Новый заказ №${order.id.slice(0, 8)}`,
+    `${event === 'order_updated' ? '✏️ Заказ изменён' : event === 'order_cancelled' ? '❌ Заказ отменён' : '🛎 Новый заказ'} №${order.id.slice(0, 8)}`,
     `Время: ${orderedAt} (МСК)`,
     `Имя: ${clean(order.name)}`,
     `Телефон: ${clean(order.phone)}`,
@@ -224,12 +225,12 @@ function maxOrderMessage(order) {
     'Оплата: наличными курьеру при получении',
     ...(order.note ? [`Комментарий: ${clean(order.note)}`] : []),
     '',
-    'Заказ ожидает подтверждения.',
+    order.status === 'cancelled' ? 'Клиент отменил заказ.' : event === 'order_updated' ? 'Клиент изменил заказ до подтверждения.' : 'Заказ ожидает подтверждения.',
   ]
   const text = lines.join('\n')
   return text.length <= 3900 ? text : `${text.slice(0, 3890)}…\n(Состав заказа сокращён)`
 }
-async function notifyMaxAboutOrder(order) {
+async function notifyMaxAboutOrder(order, event = 'new_order') {
   let config = {}
   try { config = JSON.parse(await fs.readFile(path.join(here, '.max-notifications.json'), 'utf8')) }
   catch (error) { if (error.code !== 'ENOENT') throw new Error('Invalid server/.max-notifications.json configuration.') }
@@ -249,7 +250,7 @@ async function notifyMaxAboutOrder(order) {
     const response = await fetch(url, {
       method: 'POST',
       headers: { Authorization: accessToken, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: maxOrderMessage(order) }),
+      body: JSON.stringify({ text: maxOrderMessage(order, event) }),
       signal: controller.signal,
     })
     if (!response.ok) {
@@ -260,7 +261,7 @@ async function notifyMaxAboutOrder(order) {
     clearTimeout(timeout)
   }
 }
-async function notifyMakeAboutOrder(order) {
+async function notifyMakeAboutOrder(order, event = 'new_order') {
   let config = {}
   try { config = JSON.parse(await fs.readFile(path.join(here, '.make-notifications.json'), 'utf8')) }
   catch (error) { if (error.code !== 'ENOENT') throw new Error('Invalid server/.make-notifications.json configuration.') }
@@ -278,13 +279,32 @@ async function notifyMakeAboutOrder(order) {
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ event: 'new_order', text: maxOrderMessage(order) }),
+      body: JSON.stringify({ event, text: maxOrderMessage(order, event) }),
       signal: controller.signal,
     })
     if (!response.ok) throw new Error(`Make webhook returned HTTP ${response.status}.`)
   } finally {
     clearTimeout(timeout)
   }
+}
+function publicEditableOrder(order) {
+  return {
+    id: order.id, name: order.name, phone: order.phone, fulfillment: order.fulfillment,
+    address: order.fulfillment === 'delivery' ? order.address : '', note: order.note || '',
+    items: order.items.map(({ id, name, quantity, unitPrice, estimatedPrice, pricePer100g, weight, lineTotal }) => ({ id, name, quantity, unitPrice, estimatedPrice, pricePer100g, weight, lineTotal })),
+    subtotal: order.subtotal, deliveryFee: order.deliveryFee, total: order.total,
+    hasEstimatedPrices: order.hasEstimatedPrices, status: order.status, createdAt: order.createdAt, editableUntil: order.editableUntil,
+  }
+}
+async function lookupEditableOrder(rawToken) {
+  const tokenValue = String(rawToken || '')
+  if (!/^[a-f0-9]{64}$/.test(tokenValue)) return null
+  const tokenHash = crypto.createHash('sha256').update(tokenValue).digest('hex')
+  const requests = await readJson(requestsFile, [])
+  return requests.find((row) => row.type === 'order' && row.editTokenHash === tokenHash) || null
+}
+function orderEditIsOpen(order) {
+  return order.status === 'request' && Date.now() < new Date(order.editableUntil || 0).getTime()
 }
 const imageUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024 }, fileFilter: (_req, file, done) => {
   if (/^image\/(jpeg|png|webp|avif)$/.test(file.mimetype)) done(null, true)
@@ -414,9 +434,10 @@ app.post('/api/orders', async (req, res, next) => {
       delivery = { deliveryFee: quote.deliveryFee, total: subtotal + quote.deliveryFee, freeDelivery: quote.freeDelivery, deliveryZone: quote.zone }
     }
     const orderId = crypto.randomUUID()
+    const editToken = crypto.randomBytes(32).toString('hex')
     const createdAt = new Date().toISOString()
     const hasEstimatedPrices = items.some((item) => item.estimatedPrice != null)
-    const order = { id: orderId, type: 'order', name, phone, address, fulfillment, note, items, dish: items.map((item) => `${item.name} × ${item.quantity}`).join(', '), subtotal, subtotalIsEstimate: hasEstimatedPrices, hasEstimatedPrices, ...delivery, paymentMethod: 'cash_on_delivery', consentGiven: true, consentVersion: '2026-12-02-v5', consentAt: createdAt, status: 'request', createdAt }
+    const order = { id: orderId, type: 'order', name, phone, address, fulfillment, note, items, dish: items.map((item) => `${item.name} × ${item.quantity}`).join(', '), subtotal, subtotalIsEstimate: hasEstimatedPrices, hasEstimatedPrices, ...delivery, paymentMethod: 'cash_on_delivery', consentGiven: true, consentVersion: '2026-12-02-v5', consentAt: createdAt, status: 'request', createdAt, editableUntil: new Date(Date.now() + ORDER_EDIT_WINDOW_MS).toISOString(), editTokenHash: crypto.createHash('sha256').update(editToken).digest('hex') }
     const operation = requestWrites.then(async () => {
       const requests = await readJson(requestsFile, [])
       requests.unshift(order)
@@ -430,16 +451,73 @@ app.post('/api/orders', async (req, res, next) => {
     notifyMakeAboutOrder(order).catch((error) => {
       console.error('Could not send new-order notification to Make:', error.message)
     })
-    res.status(201).json({ ok: true, orderId, total: order.total, deliveryFee: order.deliveryFee, estimated: hasEstimatedPrices })
+    res.status(201).json({ ok: true, orderId, editToken, editableUntil: order.editableUntil, total: order.total, deliveryFee: order.deliveryFee, estimated: hasEstimatedPrices })
   } catch (e) { next(e) }
 })
+app.get('/api/orders/manage', async (req, res, next) => {
+  try {
+    const order = await lookupEditableOrder(req.query.token)
+    if (!order) return res.status(404).json({ error: 'Ссылка на заказ недействительна.' })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ order: publicEditableOrder(order), canEdit: orderEditIsOpen(order) })
+  } catch (error) { next(error) }
+})
+app.patch('/api/orders/manage', async (req, res, next) => {
+  try {
+    await ensureCurrentMenu()
+    const order = await lookupEditableOrder(req.body?.token)
+    if (!order) return res.status(404).json({ error: 'Ссылка на заказ недействительна.' })
+    if (!orderEditIsOpen(order)) return res.status(409).json({ error: order.status === 'request' ? 'Время для изменений заказа истекло. Позвоните нам, если нужно что-то изменить.' : 'Менеджер уже подтвердил заказ. Позвоните нам, если нужно что-то изменить.' })
+    const fulfillment = req.body?.fulfillment === 'pickup' ? 'pickup' : 'delivery'
+    const enteredAddress = String(req.body?.address || '').trim().slice(0, 250)
+    const address = fulfillment === 'pickup' ? 'Самовывоз · ш. Энтузиастов, 36А, Балашиха' : enteredAddress
+    const note = String(req.body?.note || '').trim().slice(0, 500)
+    if (fulfillment === 'delivery' && address.length < 5) return res.status(400).json({ error: 'Введите адрес доставки.' })
+    const groups = await readJson(menuFile, defaultMenu)
+    const items = buildOrderItems(req.body?.items, orderCatalog(groups))
+    const subtotal = items.reduce((total, item) => total + item.lineTotal, 0)
+    let delivery = { deliveryFee: 0, total: subtotal, freeDelivery: true, deliveryZone: null }
+    if (fulfillment === 'delivery') {
+      const quote = await quoteDelivery(address, subtotal)
+      if (!quote.covered) return res.status(400).json({ error: quote.message || 'По этому адресу нет доставки. Можно выбрать самовывоз.' })
+      if (!quote.canOrder) return res.status(400).json({ error: quote.message })
+      delivery = { deliveryFee: quote.deliveryFee, total: subtotal + quote.deliveryFee, freeDelivery: quote.freeDelivery, deliveryZone: quote.zone }
+    }
+    const requests = await readJson(requestsFile, [])
+    const current = requests.find((row) => row.id === order.id && row.editTokenHash === order.editTokenHash)
+    if (!current || !orderEditIsOpen(current)) return res.status(409).json({ error: 'Менеджер уже подтвердил заказ или время для изменений истекло.' })
+    const hasEstimatedPrices = items.some((item) => item.estimatedPrice != null)
+    Object.assign(current, { fulfillment, address, note, items, dish: items.map((item) => `${item.name} × ${item.quantity}`).join(', '), subtotal, subtotalIsEstimate: hasEstimatedPrices, hasEstimatedPrices, ...delivery, updatedAt: new Date().toISOString() })
+    await writeJson(requestsFile, requests)
+    notifyMaxAboutOrder(current, 'order_updated').catch((error) => console.error('Could not send updated-order notification to MAX:', error.message))
+    notifyMakeAboutOrder(current, 'order_updated').catch((error) => console.error('Could not send updated-order notification to Make:', error.message))
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ order: publicEditableOrder(current), canEdit: orderEditIsOpen(current) })
+  } catch (error) { res.status(error.status || 400).json({ error: error.message || 'Не удалось изменить заказ.' }) }
+})
+app.delete('/api/orders/manage', async (req, res, next) => {
+  try {
+    const order = await lookupEditableOrder(req.body?.token)
+    if (!order) return res.status(404).json({ error: 'Ссылка на заказ недействительна.' })
+    if (!orderEditIsOpen(order)) return res.status(409).json({ error: 'Заказ уже подтверждён или время для отмены истекло. Позвоните нам.' })
+    const requests = await readJson(requestsFile, [])
+    const current = requests.find((row) => row.id === order.id && row.editTokenHash === order.editTokenHash)
+    if (!current || !orderEditIsOpen(current)) return res.status(409).json({ error: 'Заказ уже подтверждён или время для отмены истекло.' })
+    current.status = 'cancelled'
+    current.cancelledAt = new Date().toISOString()
+    await writeJson(requestsFile, requests)
+    notifyMaxAboutOrder(current, 'order_cancelled').catch((error) => console.error('Could not send cancelled-order notification to MAX:', error.message))
+    notifyMakeAboutOrder(current, 'order_cancelled').catch((error) => console.error('Could not send cancelled-order notification to Make:', error.message))
+    res.json({ ok: true })
+  } catch (error) { next(error) }
+})
 app.get('/api/admin/requests', requireAdmin, async (_req, res, next) => {
-  try { res.json(await readJson(requestsFile, [])) }
+  try { res.json((await readJson(requestsFile, [])).map(({ editTokenHash, ...row }) => row)) }
   catch (e) { next(e) }
 })
 app.patch('/api/admin/requests/:id', requireAdmin, async (req, res, next) => {
   try {
-    if (!['request', 'order', 'done'].includes(req.body?.status)) return res.status(400).json({ error: 'Неизвестный статус.' })
+    if (!['request', 'order', 'done', 'cancelled'].includes(req.body?.status)) return res.status(400).json({ error: 'Неизвестный статус.' })
     const requests = await readJson(requestsFile, [])
     const row = requests.find((item) => item.id === req.params.id)
     if (!row) return res.status(404).json({ error: 'Заявка не найдена.' })

@@ -5,7 +5,7 @@ import Pagination from '../components/Pagination.jsx'
 const DISHES_PER_PAGE = 6
 const REQUESTS_PER_PAGE = 10
 
-const statusNames = { request: 'Заявка', order: 'Заказ', done: 'Завершено' }
+const statusNames = { request: 'Новый', order: 'Подтверждён', done: 'Завершено', cancelled: 'Отменён клиентом' }
 const idFor = (name) => name.toLocaleLowerCase('ru-RU').replace(/[^a-zа-я0-9]+/gi, '-').replace(/^-|-$/g, '') || crypto.randomUUID()
 const clone = (value) => JSON.parse(JSON.stringify(value))
 
