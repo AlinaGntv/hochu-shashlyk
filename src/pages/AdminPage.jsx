@@ -167,8 +167,11 @@ function DeliverySettings() {
 }
 
 export default function AdminPage() {
+  const isOrdersPage = new URLSearchParams(window.location.search).get('page') === 'orders'
+  const adminBaseUrl = window.location.pathname
   const [authenticated, setAuthenticated] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [dataLoading, setDataLoading] = useState(true)
   const [groups, setGroups] = useState([])
   const [requests, setRequests] = useState([])
   const [saving, setSaving] = useState(false)
@@ -176,8 +179,13 @@ export default function AdminPage() {
   useEffect(() => { api('/api/admin/session').then(() => setAuthenticated(true)).catch(() => {}).finally(() => setLoading(false)) }, [])
   useEffect(() => {
     if (!authenticated) return
-    Promise.all([api('/api/admin/menu'), api('/api/admin/requests')]).then(([savedMenu, savedRequests]) => { setGroups(savedMenu || clone(seedMenu).map((g) => ({ ...g, items: g.items.map((item) => ({ ...item, id: idFor(item.name), ingredients: item.ingredients || '' })) }))); setRequests(savedRequests) }).catch((e) => setError(e.message))
-  }, [authenticated])
+    const tasks = isOrdersPage ? [Promise.resolve(null), api('/api/admin/requests')] : [api('/api/admin/menu'), Promise.resolve(null)]
+    Promise.all(tasks).then(([savedMenu, savedRequests]) => {
+      if (savedMenu) setGroups(savedMenu)
+      else if (!isOrdersPage) setGroups(clone(seedMenu).map((g) => ({ ...g, items: g.items.map((item) => ({ ...item, id: idFor(item.name), ingredients: item.ingredients || '' })) })))
+      if (savedRequests) setRequests(savedRequests)
+    }).catch((e) => setError(e.message)).finally(() => setDataLoading(false))
+  }, [authenticated, isOrdersPage])
   async function saveMenu() {
     setSaving(true); setError('')
     try { await api('/api/admin/menu', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(groups) }); setError('Меню сохранено.') }
@@ -188,10 +196,12 @@ export default function AdminPage() {
   if (loading) return <main className="admin-login"><span>Загружаем панель…</span></main>
   if (!authenticated) return <Login onLogin={() => setAuthenticated(true)} />
   return <main className="admin-page"><div className="admin-container">
-    <header className="admin-top"><div><a className="admin-back" href="/">← На сайт</a><span className="admin-kicker">Хочу Шашлык</span><h1>Админ-панель</h1></div><button className="admin-button" onClick={logout}>Выйти</button></header>
+    <header className="admin-top"><div><a className="admin-back" href={isOrdersPage ? adminBaseUrl : '/'}>{isOrdersPage ? '← В админку' : '← На сайт'}</a><span className="admin-kicker">Хочу Шашлык</span><h1>{isOrdersPage ? 'Заказы и статистика' : 'Админ-панель'}</h1></div><button className="admin-button" onClick={logout}>Выйти</button></header>
     {error && <div className="admin-notice">{error}</div>}
-    {groups.length ? <DishEditor groups={groups} setGroups={setGroups} onSave={saveMenu} saving={saving} /> : <div className="admin-panel">Подключаем меню…</div>}
-    <DeliverySettings />
-    <RequestStats requests={requests} setRequests={setRequests} />
+    <nav className="admin-nav" aria-label="Разделы админки"><a className={!isOrdersPage ? 'is-active' : ''} href={adminBaseUrl}>Меню и доставка</a><a className={isOrdersPage ? 'is-active' : ''} href={`${adminBaseUrl}?page=orders`}>Заказы и статистика</a></nav>
+    {isOrdersPage ? dataLoading ? <div className="admin-panel">Загружаем заказы…</div> : <RequestStats requests={requests} setRequests={setRequests} /> : <>
+      {dataLoading || !groups.length ? <div className="admin-panel">Подключаем меню…</div> : <DishEditor groups={groups} setGroups={setGroups} onSave={saveMenu} saving={saving} />}
+      <DeliverySettings />
+    </>}
   </div></main>
 }

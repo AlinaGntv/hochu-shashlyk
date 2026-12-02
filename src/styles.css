@@ -208,6 +208,9 @@ button {
 .admin-request select { min-height: 36px; padding: 5px 8px; color: var(--text); background: #0e0d0c; border: 1px solid var(--line); border-radius: 8px; }
 .admin-empty { padding: 26px 0; color: var(--muted); text-align: center; }
 .admin-footnote { margin-top: 16px; }
+.admin-nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.025); }
+.admin-nav a { padding: 10px 14px; border-radius: 10px; color: var(--muted); font-weight: 650; }
+.admin-nav a:hover, .admin-nav a.is-active { color: #17100a; background: var(--amber); }
 .admin-login { display: grid; place-items: center; padding: 20px; }
 .admin-login__card { display: grid; gap: 15px; width: min(440px, 100%); }
 .admin-login__card p { color: var(--muted); }
