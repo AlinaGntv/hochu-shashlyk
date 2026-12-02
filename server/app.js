@@ -164,6 +164,32 @@ async function notifyMaxAboutOrder(order) {
     clearTimeout(timeout)
   }
 }
+async function notifyMakeAboutOrder(order) {
+  let config = {}
+  try { config = JSON.parse(await fs.readFile(path.join(here, '.make-notifications.json'), 'utf8')) }
+  catch (error) { if (error.code !== 'ENOENT') throw new Error('Invalid server/.make-notifications.json configuration.') }
+  const webhookUrl = (process.env.MAKE_WEBHOOK_URL || config.webhookUrl || '').trim()
+  if (!webhookUrl) return
+
+  let url
+  try { url = new URL(webhookUrl) } catch { throw new Error('MAKE_WEBHOOK_URL is not a valid URL.') }
+  if (url.protocol !== 'https:' || !/(^|\.)make\.com$/i.test(url.hostname)) {
+    throw new Error('Make webhook URL must use HTTPS and a make.com host.')
+  }
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 8000)
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'new_order', text: maxOrderMessage(order) }),
+      signal: controller.signal,
+    })
+    if (!response.ok) throw new Error(`Make webhook returned HTTP ${response.status}.`)
+  } finally {
+    clearTimeout(timeout)
+  }
+}
 const imageUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024 }, fileFilter: (_req, file, done) => {
   if (/^image\/(jpeg|png|webp|avif)$/.test(file.mimetype)) done(null, true)
   else done(new Error('Можно загрузить изображение JPG, PNG, WebP или AVIF.'))
@@ -221,7 +247,7 @@ app.post('/api/requests', async (req, res, next) => {
     if (name.length < 2 || phone.replace(/\D/g, '').length < 10) return res.status(400).json({ error: 'Проверьте имя и номер телефона.' })
     const operation = requestWrites.then(async () => {
       const requests = await readJson(requestsFile, [])
-      requests.unshift({ id: crypto.randomUUID(), name, phone, dish: String(req.body?.dish || '').trim().slice(0, 120), note: String(req.body?.note || '').trim().slice(0, 500), consentGiven: true, consentVersion: '2026-12-02-v4', consentAt: new Date().toISOString(), status: 'request', createdAt: new Date().toISOString() })
+      requests.unshift({ id: crypto.randomUUID(), name, phone, dish: String(req.body?.dish || '').trim().slice(0, 120), note: String(req.body?.note || '').trim().slice(0, 500), consentGiven: true, consentVersion: '2026-12-02-v5', consentAt: new Date().toISOString(), status: 'request', createdAt: new Date().toISOString() })
       await writeJson(requestsFile, requests.slice(0, 2000))
     })
     requestWrites = operation.catch(() => {})
@@ -260,7 +286,7 @@ app.post('/api/orders', async (req, res, next) => {
     const subtotal = items.reduce((total, item) => total + item.lineTotal, 0)
     const orderId = crypto.randomUUID()
     const createdAt = new Date().toISOString()
-    const order = { id: orderId, type: 'order', name, phone, address, note, items, dish: items.map((item) => `${item.name} × ${item.quantity}`).join(', '), subtotal, deliveryFee: null, total: subtotal, paymentMethod: 'courier_terminal', consentGiven: true, consentVersion: '2026-12-02-v4', consentAt: createdAt, status: 'request', createdAt }
+    const order = { id: orderId, type: 'order', name, phone, address, note, items, dish: items.map((item) => `${item.name} × ${item.quantity}`).join(', '), subtotal, deliveryFee: null, total: subtotal, paymentMethod: 'courier_terminal', consentGiven: true, consentVersion: '2026-12-02-v5', consentAt: createdAt, status: 'request', createdAt }
     const operation = requestWrites.then(async () => {
       const requests = await readJson(requestsFile, [])
       requests.unshift(order)
@@ -270,6 +296,9 @@ app.post('/api/orders', async (req, res, next) => {
     await operation
     notifyMaxAboutOrder(order).catch((error) => {
       console.error('Could not send new-order notification to MAX:', error.message)
+    })
+    notifyMakeAboutOrder(order).catch((error) => {
+      console.error('Could not send new-order notification to Make:', error.message)
     })
     res.status(201).json({ ok: true, orderId, total: subtotal })
   } catch (e) { next(e) }
