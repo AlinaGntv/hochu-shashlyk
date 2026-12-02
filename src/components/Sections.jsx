@@ -153,7 +153,7 @@ export function Footer() {
           ))}
         </nav>
         <div>
-          <h4>Мы в соцсетях</h4>
+          <h4>Мы в Telegram</h4>
           <Socials />
         </div>
         <nav aria-label="Юридическая информация">

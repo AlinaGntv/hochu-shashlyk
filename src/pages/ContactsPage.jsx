@@ -46,7 +46,7 @@ export default function ContactsPage() {
               </a>
 
               <div className="contact-info__social">
-                <span>Мы в соцсетях</span>
+                <span>Мы в Telegram</span>
                 <Socials variant="square" />
               </div>
             </div>

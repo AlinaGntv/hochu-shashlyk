@@ -11,9 +11,7 @@ export const site = {
   mapUrl: 'https://yandex.ru/maps/?text=Балашиха, шоссе Энтузиастов, 36А',
   reviewsUrl: 'https://yandex.ru/maps/?text=Хочу%20шашлык%2C%20шоссе%20Энтузиастов%2C%2036А%2C%20Балашиха',
   socials: [
-    { id: 'vk', label: 'ВКонтакте', url: '#' },
-    { id: 'telegram', label: 'Telegram', url: '#' },
-    { id: 'instagram', label: 'Instagram', url: '#' },
+    { id: 'telegram', label: 'Telegram @hochushashlik_balashiha', url: 'https://t.me/hochushashlik_balashiha' },
   ],
 }
 
