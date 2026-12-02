@@ -3,11 +3,19 @@ import { useCart } from '../context/CartContext.jsx'
 import { site } from '../data/site.js'
 
 const money = (value) => `${Number(value).toLocaleString('ru-RU')} ₽`
+function formatRussianPhone(value) {
+  let digits = String(value || '').replace(/\D/g, '')
+  if (digits.startsWith('7') || digits.startsWith('8')) digits = digits.slice(1)
+  digits = digits.slice(0, 10)
+  if (!digits) return ''
+  return `+7 (${digits.slice(0, 3)}${digits.length >= 3 ? ')' : ''}${digits.length > 3 ? ` ${digits.slice(3, 6)}` : ''}${digits.length > 6 ? `-${digits.slice(6, 8)}` : ''}${digits.length > 8 ? `-${digits.slice(8, 10)}` : ''}`
+}
 
 export default function CartDrawer() {
   const cart = useCart()
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState(null)
+  const [phone, setPhone] = useState('')
   const closeDrawer = () => { setStatus(null); cart.closeCart() }
   useEffect(() => {
     if (!cart.open) return undefined
@@ -48,7 +56,7 @@ export default function CartDrawer() {
           <form className="cart-checkout" onSubmit={checkout}>
             <h3>Доставка</h3>
             <label>Имя<input name="name" autoComplete="name" required minLength="2" maxLength="80" placeholder="Как к вам обращаться" /></label>
-            <label>Телефон<input name="phone" autoComplete="tel" type="tel" required placeholder="+7 (___) ___-__-__" /></label>
+            <label>Телефон<input name="phone" autoComplete="tel" type="tel" inputMode="tel" required pattern="\+7 \(\d{3}\) \d{3}-\d{2}-\d{2}" title="Введите российский номер в формате +7 (999) 123-45-67" placeholder="+7 (___) ___-__-__" value={phone} onChange={(event) => setPhone(formatRussianPhone(event.target.value))} /></label>
             <label>Адрес доставки<input name="address" autoComplete="street-address" required minLength="5" maxLength="250" placeholder="Город, улица, дом, квартира" /></label>
             <label>Комментарий к заказу<textarea name="note" rows="2" maxLength="500" placeholder="Подъезд, этаж, домофон, пожелания" /></label>
             <p className="cart-payment"><strong>Оплата:</strong> банковской картой через терминал курьера при получении. Онлайн-оплата недоступна.</p>
