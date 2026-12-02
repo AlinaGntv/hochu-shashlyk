@@ -79,7 +79,10 @@ async function geocodeAddress(address) {
   url.searchParams.set('lang', 'ru_RU')
   url.searchParams.set('format', 'json')
   url.searchParams.set('results', '5')
-  const response = await fetch(url, { signal: AbortSignal.timeout(8000) })
+  const response = await fetch(url, {
+    headers: { Referer: 'https://hochushashlyk.ru/' },
+    signal: AbortSignal.timeout(8000),
+  })
   if (!response.ok) throw Object.assign(new Error('Сервис подсказок адреса временно недоступен.'), { status: 502 })
   const result = await response.json()
   const features = result?.response?.GeoObjectCollection?.featureMember || []
