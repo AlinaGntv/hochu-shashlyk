@@ -4,10 +4,12 @@ import { site } from '../data/site.js'
 
 const money = (value) => `${Number(value).toLocaleString('ru-RU')} ₽`
 function formatRussianPhone(value) {
-  let digits = String(value || '').replace(/\D/g, '')
-  // Accept both a local 10-digit number and numbers pasted with +7 or 8.
-  if ((digits.startsWith('7') || digits.startsWith('8')) && digits.length > 10) digits = digits.slice(1)
-  else if (digits.startsWith('8') && digits.length === 11) digits = digits.slice(1)
+  const raw = String(value || '').trim()
+  let digits = raw.replace(/\D/g, '')
+  // Strip an explicit country prefix even while the user is editing a partial number.
+  if (/^\+\s*[78]/.test(raw)) digits = digits.slice(1)
+  // Also accept pasted 11-digit Russian numbers without a plus sign.
+  else if (digits.length === 11 && (digits.startsWith('7') || digits.startsWith('8'))) digits = digits.slice(1)
   digits = digits.slice(0, 10)
   if (!digits) return ''
   const area = digits.slice(0, 3)
