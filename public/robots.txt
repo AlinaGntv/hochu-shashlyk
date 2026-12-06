@@ -3,3 +3,4 @@ Allow: /
 Disallow: /admin
 Disallow: /admin.html
 Disallow: /api/
+Sitemap: https://hochushashlyk.ru/sitemap.xml
