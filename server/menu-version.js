@@ -1,1 +1,1 @@
-export const MENU_REVISION = '2026-12-02-v11'
+export const MENU_REVISION = '2026-12-10-v12'

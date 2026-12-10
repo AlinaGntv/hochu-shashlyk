@@ -167,7 +167,7 @@ async function ensureCurrentMenu() {
         const defaultItemIds = new Set(group.items.flatMap((item) => [item.id || item.name, item.name]))
         const items = group.items.map((item) => {
           const savedItem = savedItems.get(item.id) || savedItems.get(item.name)
-          const replaceWithCatalogPhoto = ['grill-pork-ribs', 'grill-pork-loin', 'grill-chicken-thigh', 'grill-turkey', 'grill-veal', 'side-suluguni', 'grill-lamb-pulp', 'grill-liver-fat-tail', 'lula-chicken'].includes(item.id)
+          const replaceWithCatalogPhoto = ['grill-pork-ribs', 'grill-pork-loin', 'grill-chicken-thigh', 'grill-turkey', 'grill-veal', 'side-suluguni', 'grill-lamb-pulp', 'grill-liver-fat-tail', 'lula-chicken', 'assortment-m', 'assortment-l', 'assortment-xxl', 'assortment-lula', 'assortment-no-pork'].includes(item.id)
           const photo = replaceWithCatalogPhoto ? item.photo : savedPhotos.get(item.name) || savedItem?.photo || item.photo || item.photos?.[0] || null
           const savedItemPhotos = Array.isArray(savedItem?.photos) ? savedItem.photos : []
           const photos = replaceWithCatalogPhoto ? item.photos : [photo, ...savedItemPhotos, ...(item.photos || [])]
